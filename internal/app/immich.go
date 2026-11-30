@@ -65,11 +65,13 @@ type immichConn struct {
 	sc   syncClient
 }
 
+// errImmichRefused is Immich's 401 or 403: the key, or one of its permissions, refused.
+var errImmichRefused = errors.New("Immich refused the API key: it needs asset.read, asset.view, album.read, person.read and memory.read")
+
 func newImmichConn(base, key string) immichConn {
-	refused := errors.New("Immich refused the API key: it needs asset.read, asset.view, album.read, person.read and memory.read")
 	return immichConn{base, syncClient{name: "Immich", client: immichClient,
 		header: http.Header{"X-Api-Key": {key}, "Accept": {"application/json"}}, // never ?apiKey=, which ends up in logs
-		limit:  50 << 20, overrides: map[int]error{http.StatusUnauthorized: refused, http.StatusForbidden: refused}}}
+		limit:  50 << 20, overrides: map[int]error{http.StatusUnauthorized: errImmichRefused, http.StatusForbidden: errImmichRefused}}}
 }
 
 // call sends body (if any) as JSON to Immich and decodes its answer into out.
@@ -104,12 +106,14 @@ func (immich) Sync(ctx context.Context, a *App, in integrationRow) error {
 	}
 	var note string
 	if cfg.Memories {
-		mem, err := c.memories(ctx, a.Now())
+		mem, err := c.memories(ctx, a.today(ctx))
 		switch {
 		case errors.As(err, new(transientError)):
 			return err
-		case err != nil: // a key without memory.read: the other picks still show
+		case errors.Is(err, errImmichRefused): // a key without memory.read: the other picks still show
 			note = "Memories show nothing: Immich refused the API key's memory.read permission. Make a new key with it, then disconnect and connect again."
+		case err != nil: // Immich rejected the request itself: the other picks still show
+			note = "Memories show nothing: Immich couldn't read them (" + err.Error() + ")."
 		}
 		assets = append(assets, mem...)
 	}
@@ -256,12 +260,16 @@ func (c immichConn) search(ctx context.Context, cfg immichConfig) ([]immichAsset
 	return all, nil
 }
 
-// memories is the photos of today's Immich Memories ("on this day").
-func (c immichConn) memories(ctx context.Context, now time.Time) ([]immichAsset, error) {
+// today is the Household's date now, in its own timezone.
+func (a *App) today(ctx context.Context) time.Time { return a.Now().In(a.location(ctx)) }
+
+// memories is the photos of day's Immich Memories ("on this day"). Immich
+// v3.2 and later take for= only as a date, YYYY-MM-DD (#144).
+func (c immichConn) memories(ctx context.Context, day time.Time) ([]immichAsset, error) {
 	var ms []struct {
 		Assets []immichAsset `json:"assets"`
 	}
-	if err := c.call(ctx, http.MethodGet, "/api/memories?for="+url.QueryEscape(now.UTC().Format(time.RFC3339)), nil, &ms); err != nil {
+	if err := c.call(ctx, http.MethodGet, "/api/memories?for="+day.Format(time.DateOnly), nil, &ms); err != nil {
 		return nil, err
 	}
 	var out []immichAsset
@@ -384,7 +392,9 @@ func (a *App) connectImmich(w http.ResponseWriter, r *http.Request) {
 			if _, _, err := c.pickable(ctx); err != nil {
 				return "Immich didn't take that API key: " + err.Error()
 			}
-			if _, err := c.memories(ctx, a.Now()); err != nil {
+			// A refused memory.read, or Immich down, stops the connect; any other
+			// rejection doesn't, as albums and people work: the sync's note says why.
+			if _, err := c.memories(ctx, a.today(ctx)); errors.Is(err, errImmichRefused) || errors.As(err, new(transientError)) {
 				return "Immich didn't take that API key: " + err.Error()
 			}
 			return ""
