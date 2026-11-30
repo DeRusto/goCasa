@@ -374,9 +374,17 @@ func (a *App) immichOf(ctx context.Context) (int64, immichConn, error) {
 	return id, newImmichConn(cfg.URL, string(key)), err
 }
 
+const immichConnectRetry = "/settings?retry=immich"
+const immichConnectInterrupted = "Immich was not connected. Enter its address and API key again in Settings."
+
 // connectImmich checks the server is Immich v3.2+ and takes the key, then
 // adds it and lists what can be picked.
 func (a *App) connectImmich(w http.ResponseWriter, r *http.Request) {
+	if unlockedAdmin(r.Context()) == 0 {
+		// Leave the submitted key out of the return URL and require an explicit retry.
+		redirectToLock(w, r, immichConnectRetry)
+		return
+	}
 	raw := strings.TrimRight(strings.TrimSpace(r.PostFormValue("url")), "/")
 	key := strings.TrimSpace(r.PostFormValue("key"))
 	msg, err := a.integrations.Connect(r.Context(), newIntegration{typ: immichType, name: "Immich", url: raw, secret: key,
