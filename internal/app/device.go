@@ -284,7 +284,8 @@ func (a *App) getScreensaver(w http.ResponseWriter, r *http.Request) {
 	if p.Weather, err = a.weatherHeader(r.Context()); err != nil {
 		a.Log.Error("reading cached weather", "component", "weather", "error", logError(err)) // the screensaver still shows, without weather
 	}
-	a.render(w, r, http.StatusOK, web.Screensaver(p, web.Slides{Photos: photos, Seconds: left, Fit: hh.PhotoFit, Zoom: hh.PhotoZoom}, secondsTo(now, turn)))
+	slides := web.Slides{Photos: photos, Seconds: left, SecondsPerPhoto: hh.SecondsPerPhoto, Fit: hh.PhotoFit, Zoom: hh.PhotoZoom}
+	a.render(w, r, http.StatusOK, web.Screensaver(p, slides, secondsTo(now, turn)))
 }
 
 // secondsTo is the whole seconds from now until t, rounded up; 0 for a zero t.

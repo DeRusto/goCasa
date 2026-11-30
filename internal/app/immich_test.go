@@ -350,8 +350,12 @@ func TestEachPhotoShowsForSecondsPerPhotoWithoutRepeats(t *testing.T) {
 	}
 	first := photo(t, wall)
 	h.Clock.Advance(59 * time.Second)
-	if _, page := wall.Get(t, "/screensaver"); !strings.Contains(page, first+`"`) || !strings.Contains(page, `data-photo-seconds="1"`) {
+	_, page := wall.Get(t, "/screensaver")
+	if !strings.Contains(page, first+`"`) || !strings.Contains(page, `data-photo-seconds="1"`) {
 		t.Fatalf("photo changed before 60 s or reloads at the wrong time: %q", page)
+	}
+	if !strings.Contains(page, `style="--drift-duration:60s;"`) {
+		t.Error("a photo with one second left should drift at the full 60-second interval's pace")
 	}
 	h.Clock.Advance(time.Second)
 	second := photo(t, wall)
