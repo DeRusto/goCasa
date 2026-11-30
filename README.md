@@ -74,6 +74,7 @@ Config comes from environment variables. Without Docker, the binary also reads a
 | `ADDR` | `:8080` | Listen address. GoCasa serves plain HTTP only |
 | `BASE_URL` | (required) | How clients reach GoCasa, e.g. `https://casa.example.com`. Drives Secure cookies, the Google redirect and absolute links |
 | `DATA_DIR` | `/data` | Holds `app.db` and its siblings |
+| `LOG_LEVEL` | `info` | Minimum level for JSON logs on stdout. Use `debug`, `info`, `warn` or `error`. Routine HTTP requests are logged at `debug` |
 | `TZ` | `UTC` | The Household's default IANA zone, e.g. `America/Los_Angeles`. Events keep their own zones. Zone data is built into the binary |
 | `APP_ENCRYPTION_KEY` | (required) | 32 random bytes, base64. Encrypts OAuth tokens and API keys at rest. **Back it up; losing it means reconnecting every integration** |
 | `SESSION_SECRET` | (required) | At least 32 characters |

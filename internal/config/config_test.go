@@ -1,6 +1,7 @@
 package config
 
 import (
+	"log/slog"
 	"strings"
 	"testing"
 )
@@ -109,5 +110,21 @@ func TestLoadRejectsBadMDNSValues(t *testing.T) {
 				t.Fatalf("err = %v, want mention of %s", err, tc.key)
 			}
 		})
+	}
+}
+
+func TestLogLevel(t *testing.T) {
+	for input, want := range map[string]slog.Level{"": slog.LevelInfo, "debug": slog.LevelDebug, "info": slog.LevelInfo, "warn": slog.LevelWarn, "error": slog.LevelError} {
+		e := valid()
+		e["LOG_LEVEL"] = input
+		got, err := Load(env(e))
+		if err != nil || got.LogLevel != want {
+			t.Errorf("LOG_LEVEL %q = %v, %v; want %v", input, got.LogLevel, err, want)
+		}
+	}
+	e := valid()
+	e["LOG_LEVEL"] = "info+1"
+	if _, err := Load(env(e)); err == nil || !strings.Contains(err.Error(), "LOG_LEVEL") {
+		t.Fatalf("invalid level: %v", err)
 	}
 }

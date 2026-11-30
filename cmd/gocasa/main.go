@@ -22,8 +22,8 @@ import (
 )
 
 func main() {
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	slog.SetDefault(log)
+	var level slog.LevelVar
+	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: &level}))
 	if err := config.LoadDotEnv(".env"); err != nil {
 		log.Error("reading .env", "err", err)
 		os.Exit(1)
@@ -34,7 +34,7 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "reset-pin" {
 		os.Exit(resetPIN(log, os.Args[2:]))
 	}
-	if err := run(log); err != nil {
+	if err := run(log, &level); err != nil {
 		log.Error("gocasa stopped", "err", err)
 		os.Exit(1)
 	}
@@ -93,11 +93,12 @@ func resetPIN(log *slog.Logger, args []string) int {
 	return 0
 }
 
-func run(log *slog.Logger) error {
+func run(log *slog.Logger, level *slog.LevelVar) error {
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
 		return err
 	}
+	level.Set(cfg.LogLevel)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
