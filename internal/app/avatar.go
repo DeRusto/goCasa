@@ -168,6 +168,7 @@ func (a *App) setAvatar(w http.ResponseWriter, r *http.Request, id int64, pic []
 		http.NotFound(w, r)
 		return
 	}
+	a.settingsChanged(r.Context(), "member_avatar")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 

@@ -34,6 +34,13 @@ func Open(file string) (*sql.DB, error) {
 	return d, nil
 }
 
+// SchemaVersion reads the database's committed migration number.
+func SchemaVersion(ctx context.Context, d *sql.DB) (int, error) {
+	var version int
+	err := d.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version)
+	return version, err
+}
+
 // Migrate applies every file in migrations named NNNN_*.sql whose number is
 // above PRAGMA user_version, in order, one transaction each. It refuses a DB
 // whose user_version is newer than the highest migration. before (if non-nil)
@@ -63,8 +70,8 @@ func Migrate(ctx context.Context, d *sql.DB, migrations fs.FS, before func(from 
 		}
 	}
 
-	var current int
-	if err := d.QueryRowContext(ctx, "PRAGMA user_version").Scan(&current); err != nil {
+	current, err := SchemaVersion(ctx, d)
+	if err != nil {
 		return err
 	}
 	if current > len(ms) {

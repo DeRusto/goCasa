@@ -55,6 +55,7 @@ func (a *App) apiPIN(w http.ResponseWriter, r *http.Request) {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&body); err != nil || body.MemberID == nil || body.PIN == nil ||
 		!errors.Is(dec.Decode(new(json.RawMessage)), io.EOF) {
+		a.Log.WarnContext(r.Context(), "API PIN check", "component", "auth", "result", "invalid_request")
 		http.Error(w, `the body must be {"memberId": <number>, "pin": "<digits>"}`, http.StatusBadRequest)
 		return
 	}
@@ -63,6 +64,7 @@ func (a *App) apiPIN(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.Log.InfoContext(r.Context(), "API PIN check", "component", "auth", "admin_id", *body.MemberID, "result", res)
 	writeJSON(w, struct {
 		Result pinResult `json:"result"`
 	}{res})

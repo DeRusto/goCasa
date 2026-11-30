@@ -25,7 +25,7 @@ func main() {
 	var level slog.LevelVar
 	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: &level}))
 	if err := config.LoadDotEnv(".env"); err != nil {
-		log.Error("reading .env", "err", err)
+		log.Error("reading .env", "component", "startup", "error", err)
 		os.Exit(1)
 	}
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
@@ -35,7 +35,7 @@ func main() {
 		os.Exit(resetPIN(log, os.Args[2:]))
 	}
 	if err := run(log, &level); err != nil {
-		log.Error("gocasa stopped", "err", err)
+		log.Error("gocasa stopped", "component", "startup", "error", err)
 		os.Exit(1)
 	}
 }
@@ -74,13 +74,13 @@ func resetPIN(log *slog.Logger, args []string) int {
 	}
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
-		log.Error("reset-pin", "err", err)
+		log.Error("reset-pin", "component", "auth", "error", err)
 		return 1
 	}
 	// Just the database: no migrations or backups under the running server.
 	d, err := db.Open(filepath.Join(cfg.DataDir, "app.db"))
 	if err != nil {
-		log.Error("reset-pin", "err", err)
+		log.Error("reset-pin", "component", "auth", "error", err)
 		return 1
 	}
 	defer d.Close()
@@ -118,11 +118,11 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	srv := &http.Server{Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	srv.RegisterOnShutdown(a.Bus.Close) // SSE streams never finish on their own
 	errc := make(chan error, 1)
+	a.LogStartup(ctx, ln.Addr().String(), appVersion())
 	go func() { errc <- srv.Serve(ln) }()
-	log.Info("gocasa listening", "addr", cfg.Addr, "base_url", cfg.BaseURL.String(), "version", appVersion())
 	if cfg.MDNS {
 		if svc, err := mdns.Service(cfg.MDNSName, ln.Addr().(*net.TCPAddr), appVersion()); err != nil {
-			log.Error("mdns not advertising", "err", err)
+			log.Error("mdns not advertising", "component", "mdns", "error", err)
 		} else {
 			advertised := mdns.Advertise(ctx, log, svc)
 			defer func() { stop(); <-advertised }() // the goodbye goes out before exit

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -72,7 +73,18 @@ type integrationRow struct {
 	credentials []byte // decrypted; nil if none
 	cursor      string // sync_cursor; Sync writes it back itself, in its own transaction
 	sealed      []byte // credentials_enc as read: a reconnect meanwhile changes it
+	counts      *[]slog.Attr
 }
+
+// count records a counter for the completion log after sync and health commit.
+func (in integrationRow) count(key string, n int) {
+	*in.counts = append(*in.counts, slog.Int(key, n))
+}
+
+var (
+	errSyncPanic       = errors.New("sync panicked")
+	errSyncCredentials = errors.New("can't decrypt its credentials: was APP_ENCRYPTION_KEY changed? Remove it and add it again")
+)
 
 const (
 	syncTimeout  = 2 * time.Minute
@@ -289,6 +301,9 @@ func (s *integrations) Connect(ctx context.Context, c newIntegration) (msg strin
 		}
 		return nil
 	}, web.KindIntegration) // a reconnect resets its health, so its next good sync publishes nothing
+	if err == nil && msg == "" && changed {
+		s.app.settingsChanged(ctx, c.typ+"_connected")
+	}
 	if err != nil || msg != "" || c.login != nil {
 		return msg, err
 	}
@@ -319,7 +334,7 @@ func (a *App) syncDue(ctx context.Context, now time.Time) error {
 	for _, id := range ids {
 		// One that can't be recorded (e.g. removed meanwhile) mustn't hold up the rest.
 		if _, err := a.integrations.Run(ctx, id); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			a.Log.Error("recording integration sync failed", "integration", id, "err", err)
+			a.Log.Error("recording integration sync failed", "component", "scheduler", "integration_id", id, "error", logError(err))
 		}
 	}
 	return nil
@@ -345,9 +360,25 @@ func (s *integrations) run(ctx context.Context, id int64) (bool, error) {
 		Scan(&typ, &enc, &cursor, &interval, &failures); err != nil {
 		return false, err
 	}
+	component := typ
+	switch typ {
+	case googleType:
+		component = "google"
+	case openMeteoType:
+		component = "weather"
+	default:
+		if _, known := integrationTypes[typ]; !known {
+			component = "integration"
+		}
+	}
+	logger := a.Log.With("component", component, "integration_id", id)
+	started := time.Now()
+	var counts []slog.Attr
 	ctx, cancel := context.WithTimeout(ctx, syncTimeout)
-	err := a.runSync(ctx, typ, enc, integrationRow{id: id, cursor: cursor, sealed: enc})
+	err := a.runSync(ctx, typ, enc, integrationRow{id: id, cursor: cursor, sealed: enc, counts: &counts})
 	cancel()
+	ctx = context.WithoutCancel(ctx)
+	duration := time.Since(started).Milliseconds()
 	now := a.Now()
 	// Pages hear of its health only when it changes: Failing, Down, or recovered.
 	var health web.Kind
@@ -355,11 +386,22 @@ func (s *integrations) run(ctx context.Context, id int64) (bool, error) {
 		if failures > 0 {
 			health = web.KindIntegration
 		}
-		_, err = a.exec(context.WithoutCancel(ctx), health, `UPDATE integrations SET last_sync_at = ?1, last_success_at = ?1, consecutive_failures = 0, last_error = '', next_sync_at = ?2 WHERE id = ?3`,
-			now.Unix(), now.Add(time.Duration(interval)*time.Second).Unix(), id)
-		return err == nil, err
+		result, err := a.exec(ctx, health, `UPDATE integrations SET last_sync_at = ?1, last_success_at = ?1, consecutive_failures = 0, last_error = '', next_sync_at = ?2 WHERE id = ?3 AND credentials_enc IS ?4`,
+			now.Unix(), now.Add(time.Duration(interval)*time.Second).Unix(), id, enc)
+		if err != nil {
+			return false, err
+		}
+		if n, _ := result.RowsAffected(); n == 0 {
+			return false, nil // disconnected or reconnected during the sync
+		}
+		if failures > 0 {
+			logger.InfoContext(ctx, "integration recovered", "previous_failures", failures)
+		}
+		if len(counts) != 0 {
+			logger.LogAttrs(ctx, slog.LevelInfo, "integration sync finished", append(counts, slog.Int64("duration_ms", duration))...)
+		}
+		return true, nil
 	}
-	a.Log.Warn("integration sync failed", "integration", id, "type", typ, "err", err)
 	// 1, 2, 4… minutes, at most maxBackoff.
 	delay := min(time.Minute<<min(failures, 20), maxBackoff)
 	if errors.As(err, new(transientError)) {
@@ -368,15 +410,32 @@ func (s *integrations) run(ctx context.Context, id int64) (bool, error) {
 	if failures == 0 || failures+1 == downAfter {
 		health = web.KindIntegration
 	}
-	_, err = a.exec(context.WithoutCancel(ctx), health, `UPDATE integrations SET last_sync_at = ?, consecutive_failures = consecutive_failures + 1, last_error = ?, next_sync_at = ? WHERE id = ?`,
-		now.Unix(), cutError(err), now.Add(delay).Unix(), id)
-	return false, err
+	retryAt := now.Add(delay)
+	var willRetry bool
+	var recordedFailures int64
+	recordErr := a.inTx(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `UPDATE integrations SET last_sync_at = ?, consecutive_failures = consecutive_failures + 1, last_error = ?, next_sync_at = ? WHERE id = ? AND credentials_enc IS ?
+     RETURNING enabled AND status = 'ok', consecutive_failures`,
+			now.Unix(), cutError(err), retryAt.Unix(), id, enc).Scan(&willRetry, &recordedFailures)
+	}, health)
+	if errors.Is(recordErr, sql.ErrNoRows) {
+		return false, nil // disconnected or reconnected during the sync
+	}
+	if recordErr != nil {
+		return false, recordErr
+	}
+	attrs := []any{"error", logError(err), "duration_ms", duration, "consecutive_failures", recordedFailures, "will_retry", willRetry}
+	if willRetry {
+		attrs = append(attrs, "retry_at", retryAt.UTC())
+	}
+	logger.WarnContext(ctx, "integration sync failed", attrs...)
+	return false, nil
 }
 
 func (a *App) runSync(ctx context.Context, typ string, enc []byte, in integrationRow) (err error) {
 	defer func() {
 		if p := recover(); p != nil {
-			err = fmt.Errorf("crashed: %v", p)
+			err = fmt.Errorf("crashed: %v: %w", p, errSyncPanic)
 		}
 	}()
 	impl, ok := integrationTypes[typ]
@@ -385,7 +444,7 @@ func (a *App) runSync(ctx context.Context, typ string, enc []byte, in integratio
 	}
 	if enc != nil {
 		if in.credentials, err = a.unseal(enc); err != nil {
-			return errors.New("can't decrypt its credentials: was APP_ENCRYPTION_KEY changed? Remove it and add it again")
+			return errSyncCredentials
 		}
 	}
 	return impl.Sync(ctx, a, in)
@@ -493,6 +552,7 @@ func (a *App) removeFeed(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.settingsChanged(r.Context(), "ical_disconnected")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 

@@ -108,25 +108,25 @@ func (a *App) members(r *http.Request, adminsOnly bool) ([]web.Member, error) {
 func (a *App) render(w http.ResponseWriter, r *http.Request, status int, c templ.Component) {
 	pill, err := a.weatherPill(r.Context())
 	if err != nil {
-		a.Log.Error("reading cached weather", "err", err) // the page still renders, without its pill
+		a.Log.Error("reading cached weather", "component", "weather", "error", logError(err)) // the page still renders, without its pill
 	}
 	d := deviceOf(r)
 	if d.WallDisplay {
 		if h, err := a.household(r.Context()); err == nil {
 			d.IdleSeconds = h.IdleSeconds
 		} else {
-			a.Log.Error("reading household settings", "err", err) // the page falls back to the default idle time
+			a.Log.Error("reading household settings", "component", "settings", "error", logError(err)) // the page falls back to the default idle time
 		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := c.Render(web.WithDevice(web.WithWeatherPill(r.Context(), pill), d), w); err != nil {
-		a.Log.Error("render failed", "path", r.URL.Path, "err", err)
+		a.Log.Error("render failed", "component", "http", "path", r.URL.EscapedPath(), "error", logError(err))
 	}
 }
 
 func (a *App) serverError(w http.ResponseWriter, r *http.Request, err error) {
-	a.Log.Error("request failed", "path", r.URL.Path, "err", err)
+	a.Log.Error("request failed", "component", "http", "path", r.URL.EscapedPath(), "error", logError(err))
 	http.Error(w, "something went wrong", http.StatusInternalServerError)
 }
 
@@ -177,6 +177,7 @@ func (a *App) saveLocks(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.settingsChanged(r.Context(), "locks")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
@@ -267,6 +268,7 @@ func (a *App) postSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	id, _ := res.LastInsertId()
 	a.setUnlock(w, id)
+	a.Log.InfoContext(r.Context(), "device unlocked", "component", "auth", "admin_id", id)
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
@@ -297,6 +299,7 @@ func (a *App) postLock(w http.ResponseWriter, r *http.Request) {
 		a.lockPage(w, r, http.StatusTooManyRequests, errPINBlocked)
 	case pinYes:
 		a.setUnlock(w, id)
+		a.Log.InfoContext(r.Context(), "device unlocked", "component", "auth", "admin_id", id)
 		http.Redirect(w, r, cmp.Or(safeNext(r.PostFormValue("next")), "/settings"), http.StatusSeeOther)
 	default:
 		a.lockPage(w, r, http.StatusUnauthorized, "That PIN didn't match. Try again.")
@@ -304,7 +307,7 @@ func (a *App) postLock(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) postLockNow(w http.ResponseWriter, r *http.Request) {
-	a.clearUnlock(w)
+	a.clearUnlock(w, r, "manual")
 	http.Redirect(w, r, "/lock", http.StatusSeeOther)
 }
 
@@ -322,6 +325,7 @@ func (a *App) createMember(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.settingsChanged(r.Context(), "member_created")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
@@ -378,6 +382,7 @@ func (a *App) updateMember(w http.ResponseWriter, r *http.Request) {
 		a.settingsPage(w, r, http.StatusConflict, msg)
 		return
 	}
+	a.settingsChanged(r.Context(), "member_updated")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
@@ -391,7 +396,7 @@ func (a *App) deleteMember(w http.ResponseWriter, r *http.Request) {
 		a.settingsPage(w, r, http.StatusConflict, "They have history, so they can't be deleted. Archive them instead.")
 		return
 	}
-	a.guardedMemberChange(w, r, id, res, err)
+	a.guardedMemberChange(w, r, id, res, err, "member_deleted")
 }
 
 // setArchived archives (hides, keeping their history) or restores a Member.
@@ -399,13 +404,13 @@ func (a *App) setArchived(archived bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		res, err := a.exec(r.Context(), web.KindMember, "UPDATE members SET archived = ? WHERE id = ? AND (NOT ? OR "+keepsAnAdmin+")", archived, id, archived)
-		a.guardedMemberChange(w, r, id, res, err)
+		a.guardedMemberChange(w, r, id, res, err, "member_archive_status")
 	}
 }
 
 // guardedMemberChange finishes a change to Member id that keepsAnAdmin guarded:
 // no row changed means no such Member, or the last active Admin.
-func (a *App) guardedMemberChange(w http.ResponseWriter, r *http.Request, id int64, res sql.Result, err error) {
+func (a *App) guardedMemberChange(w http.ResponseWriter, r *http.Request, id int64, res sql.Result, err error, kind string) {
 	if err != nil {
 		a.serverError(w, r, err)
 		return
@@ -423,6 +428,7 @@ func (a *App) guardedMemberChange(w http.ResponseWriter, r *http.Request, id int
 		a.settingsPage(w, r, http.StatusConflict, errLastAdmin)
 		return
 	}
+	a.settingsChanged(r.Context(), kind)
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 

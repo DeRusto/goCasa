@@ -68,6 +68,7 @@ func (icalFeed) Sync(ctx context.Context, a *App, in integrationRow) error {
 	}
 	defer res.Body.Close()
 	if res.StatusCode == http.StatusNotModified {
+		in.count("events_received", 0)
 		return nil
 	}
 	cal, err := ical.NewDecoder(res.Body).Decode()
@@ -75,6 +76,7 @@ func (icalFeed) Sync(ctx context.Context, a *App, in integrationRow) error {
 		return fmt.Errorf("that isn't an iCal feed: %w", err)
 	}
 	evs, kept := parseFeed(cal, a.location(ctx))
+	in.count("events_received", len(evs))
 	sum := sha256.Sum256(fmt.Appendf(nil, "%v %v", evs, kept)) // the parsed events, not the body: feeds restamp DTSTAMP on every fetch
 	nc := feedCursor{ETag: res.Header.Get("ETag"), LastModified: res.Header.Get("Last-Modified"), Sum: hex.EncodeToString(sum[:])}
 	next, _ := json.Marshal(nc)

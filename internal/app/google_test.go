@@ -19,27 +19,28 @@ import (
 
 // fakeGoogle plays Google's consent page, token, calendar list and revoke endpoints.
 type fakeGoogle struct {
-	mu        sync.Mutex
-	login     string            // the sub of whoever signs in on the consent page
-	calendars []map[string]any  // what the calendar list returns
-	consents  []url.Values      // each consent page request
-	access    map[string]string // access token → sub
-	revoked   []string
-	issued    int
-	events    map[string][]map[string]any // calendar id → what a full list returns
-	changes   map[string][]map[string]any // calendar id → what the next token sync returns
-	gone      bool                        // token syncs answer 410
-	withdrawn bool                        // refreshes answer invalid_grant
-	fail      int                         // when set, events lists answer it
-	missing   string                      // a calendar whose events list answers 404
-	pageSize  int
-	noZone    bool                      // events lists send no calendar timeZone
-	lists     []url.Values              // each events list's query, with its calendar as "cal"
-	writes    []gWrite                  // each request to one event, and each insert
-	got       map[string]map[string]any // event id → what a GET of it answers
-	etags     map[string]string         // event id → its etag now: an If-Match of another answers 412, none 428
-	writeFail int                       // when set, writes answer it
-	failOn    string                    // the methods writeFail applies to, e.g. "PATCH DELETE"; "" is every write
+	mu               sync.Mutex
+	login            string            // the sub of whoever signs in on the consent page
+	calendars        []map[string]any  // what the calendar list returns
+	consents         []url.Values      // each consent page request
+	access           map[string]string // access token → sub
+	revoked          []string
+	issued           int
+	events           map[string][]map[string]any // calendar id → what a full list returns
+	changes          map[string][]map[string]any // calendar id → what the next token sync returns
+	gone             bool                        // token syncs answer 410
+	withdrawn        bool                        // refreshes answer invalid_grant
+	fail             int                         // when set, events lists answer it
+	missing          string                      // a calendar whose events list answers 404
+	pageSize         int
+	noZone           bool                      // events lists send no calendar timeZone
+	lists            []url.Values              // each events list's query, with its calendar as "cal"
+	writes           []gWrite                  // each request to one event, and each insert
+	got              map[string]map[string]any // event id → what a GET of it answers
+	etags            map[string]string         // event id → its etag now: an If-Match of another answers 412, none 428
+	echoRefreshError bool
+	writeFail        int    // when set, writes answer it
+	failOn           string // the methods writeFail applies to, e.g. "PATCH DELETE"; "" is every write
 	*httptest.Server
 }
 
@@ -59,6 +60,11 @@ func newGoogle(t *testing.T) *fakeGoogle {
 		g.mu.Lock()
 		defer g.mu.Unlock()
 		if r.PostFormValue("grant_type") == "refresh_token" {
+			if g.echoRefreshError {
+				w.WriteHeader(http.StatusBadRequest)
+				json.NewEncoder(w).Encode(map[string]string{"error": r.PostFormValue("refresh_token")})
+				return
+			}
 			tok := strings.TrimPrefix(r.PostFormValue("refresh_token"), "refresh-")
 			i := strings.LastIndex(tok, "-")
 			if i < 0 || g.withdrawn {
