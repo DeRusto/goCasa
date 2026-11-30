@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/DeRusto/goCasa/internal/apptest"
 )
@@ -95,6 +96,7 @@ func TestOperationalLogsRedactCredentials(t *testing.T) {
 	if !strings.Contains(res.Body.String(), `"result":"no"`) {
 		t.Fatalf("PIN check did not fail: %s", res.Body.String())
 	}
+	h.Clock.Advance(time.Hour) // Immich re-lists hourly.
 	h.RunDue()
 	logs := out.String()
 	for _, secret := range []string{wrongPIN, immichKey, "refresh-sub-alice-1"} {
