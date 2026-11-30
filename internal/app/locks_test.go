@@ -192,8 +192,8 @@ func TestUnlockNeverRedirectsOffSite(t *testing.T) {
 			t.Fatal(err)
 		}
 		res.Body.Close()
-		if loc := res.Header.Get("Location"); loc != "/settings" {
-			t.Errorf("next=%q redirected to %q, want /settings", next, loc)
+		if loc := res.Header.Get("Location"); loc != "/lock/continue?next=%2Fsettings" {
+			t.Errorf("next=%q redirected to %q, want the unlock check for /settings", next, loc)
 		}
 	}
 }

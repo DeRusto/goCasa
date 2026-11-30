@@ -23,6 +23,7 @@ import (
 type fakeImmich struct {
 	mu        sync.Mutex
 	version   [3]int
+	checks    int                       // server version requests during Connect
 	albums    [][2]string               // id, name
 	people    [][2]string               // id, name
 	assets    map[string][]string       // album or person id → asset ids
@@ -64,6 +65,8 @@ func (f *fakeImmich) setMeta(id string, m map[string]any) {
 
 func (f *fakeImmich) fetches(id string) int { f.mu.Lock(); defer f.mu.Unlock(); return f.thumbs[id] }
 
+func (f *fakeImmich) connectChecks() int { f.mu.Lock(); defer f.mu.Unlock(); return f.checks }
+
 func (f *fakeImmich) lastSearch() map[string]any {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -82,6 +85,7 @@ func (f *fakeImmich) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	reply := func(v any) { json.NewEncoder(w).Encode(v) }
 	if r.URL.Path == "/api/server/version" {
+		f.checks++
 		reply(map[string]int{"major": f.version[0], "minor": f.version[1], "patch": f.version[2]})
 		return
 	}

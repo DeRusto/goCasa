@@ -133,6 +133,7 @@ func (a *App) serverError(w http.ResponseWriter, r *http.Request, err error) {
 // settingsPage shows first-run setup when there are no Members, the PIN pad
 // when this device is locked, and Settings otherwise.
 func (a *App) settingsPage(w http.ResponseWriter, r *http.Request, status int, errMsg string) {
+	w.Header().Set("Cache-Control", "no-store")
 	if unlockedAdmin(r.Context()) == 0 {
 		var any bool
 		if err := a.DB.QueryRowContext(r.Context(), "SELECT EXISTS (SELECT 1 FROM members)").Scan(&any); err != nil {
@@ -143,7 +144,7 @@ func (a *App) settingsPage(w http.ResponseWriter, r *http.Request, status int, e
 			a.render(w, r, status, web.Setup(errMsg))
 			return
 		}
-		http.Redirect(w, r, "/lock", http.StatusSeeOther)
+		toLock(w, r)
 		return
 	}
 	ms, err := a.members(r, false)
@@ -200,7 +201,11 @@ func (a *App) requireLock(lock web.Lock, h http.HandlerFunc) http.HandlerFunc {
 }
 
 func (a *App) getSettings(w http.ResponseWriter, r *http.Request) {
-	a.settingsPage(w, r, http.StatusOK, "")
+	var msg string
+	if r.URL.Query().Get("retry") == "immich" {
+		msg = immichConnectInterrupted
+	}
+	a.settingsPage(w, r, http.StatusOK, msg)
 }
 
 // requireUnlock wraps a Settings action: a locked device goes to the PIN pad.
@@ -224,11 +229,19 @@ func toLock(w http.ResponseWriter, r *http.Request) {
 			next = u.RequestURI()
 		}
 	}
-	to := "/lock"
+	redirectToLock(w, r, next)
+}
+
+func redirectToLock(w http.ResponseWriter, r *http.Request, next string) {
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, lockURL(next), http.StatusSeeOther)
+}
+
+func lockURL(next string) string {
 	if next = safeNext(next); next != "" {
-		to += "?next=" + url.QueryEscape(next)
+		return "/lock?next=" + url.QueryEscape(next)
 	}
-	http.Redirect(w, r, to, http.StatusSeeOther)
+	return "/lock"
 }
 
 // safeNext is next if it is a path on this site, else "": no open redirect.
@@ -275,6 +288,7 @@ func (a *App) postSetup(w http.ResponseWriter, r *http.Request) {
 func (a *App) getLock(w http.ResponseWriter, r *http.Request) { a.lockPage(w, r, http.StatusOK, "") }
 
 func (a *App) lockPage(w http.ResponseWriter, r *http.Request, status int, errMsg string) {
+	w.Header().Set("Cache-Control", "no-store")
 	admins, err := a.members(r, true)
 	if err != nil {
 		a.serverError(w, r, err)
@@ -284,7 +298,12 @@ func (a *App) lockPage(w http.ResponseWriter, r *http.Request, status int, errMs
 		http.Redirect(w, r, "/settings", http.StatusSeeOther) // first run
 		return
 	}
-	a.render(w, r, status, web.PINPad(admins, errMsg, safeNext(r.FormValue("next"))))
+	next := safeNext(r.FormValue("next"))
+	var notice string
+	if next == immichConnectRetry {
+		notice = immichConnectInterrupted
+	}
+	a.render(w, r, status, web.PINPad(admins, errMsg, next, notice))
 }
 
 func (a *App) postLock(w http.ResponseWriter, r *http.Request) {
@@ -300,10 +319,26 @@ func (a *App) postLock(w http.ResponseWriter, r *http.Request) {
 	case pinYes:
 		a.setUnlock(w, id)
 		a.Log.InfoContext(r.Context(), "device unlocked", "component", "auth", "admin_id", id)
-		http.Redirect(w, r, cmp.Or(safeNext(r.PostFormValue("next")), "/settings"), http.StatusSeeOther)
+		w.Header().Set("Cache-Control", "no-store")
+		next := cmp.Or(safeNext(r.PostFormValue("next")), "/settings")
+		http.Redirect(w, r, "/lock/continue?next="+url.QueryEscape(next), http.StatusSeeOther)
 	default:
 		a.lockPage(w, r, http.StatusUnauthorized, "That PIN didn't match. Try again.")
 	}
+}
+
+// continueUnlock confirms the browser returned the session cookie before
+// redirecting to a page that could otherwise send it straight back to the PIN.
+func (a *App) continueUnlock(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	next := safeNext(r.URL.Query().Get("next"))
+	if unlockedAdmin(r.Context()) == 0 {
+		retry, _ := url.Parse(lockURL(next))
+		address := a.Config.BaseURL.ResolveReference(retry)
+		a.render(w, r, http.StatusForbidden, web.UnlockUnavailable(address.String()))
+		return
+	}
+	http.Redirect(w, r, cmp.Or(next, "/settings"), http.StatusSeeOther)
 }
 
 func (a *App) postLockNow(w http.ResponseWriter, r *http.Request) {
