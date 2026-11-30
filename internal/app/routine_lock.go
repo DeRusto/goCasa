@@ -154,12 +154,19 @@ func routineTickExpiry(c web.Chore, round string, hh Household) string {
 }
 
 func (a *App) pruneRoutineTicks(ctx context.Context, now time.Time) error {
+	started := time.Now()
 	hh, err := a.household(ctx)
 	if err != nil {
 		return err
 	}
-	_, err = a.DB.ExecContext(ctx, "DELETE FROM routine_ticks WHERE expires_on <= ?", hh.Today(now).Format(dateLayout))
-	return err
+	res, err := a.DB.ExecContext(ctx, "DELETE FROM routine_ticks WHERE expires_on <= ?", hh.Today(now).Format(dateLayout))
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		a.Log.InfoContext(ctx, "expired Routine ticks pruned", "component", "scheduler", "ticks_pruned", n, "duration_ms", time.Since(started).Milliseconds())
+	}
+	return nil
 }
 
 func routineConfirmPath(memberPage, routine string) string {

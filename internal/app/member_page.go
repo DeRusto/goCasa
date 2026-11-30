@@ -54,11 +54,11 @@ func (a *App) getMemberPage(w http.ResponseWriter, r *http.Request) {
 		p.Day.Days[i] = calendarDay(evs, dayAt(today, i), today, now.Unix(), clock)
 	}
 	if p.Day.Weather, err = a.weatherHeader(ctx); err != nil {
-		a.Log.Error("reading cached weather", "err", err) // the page still renders, without weather
+		a.Log.Error("reading cached weather", "component", "weather", "error", logError(err)) // the page still renders, without weather
 	}
 	if kid && p.Day.Weather != nil {
 		if _, f, err := a.cachedForecast(ctx); err != nil {
-			a.Log.Error("reading cached weather", "err", err)
+			a.Log.Error("reading cached weather", "component", "weather", "error", logError(err))
 		} else if f != nil {
 			p.Weather = weatherNow(hh, f, today.Format(dateLayout), clock)
 		}

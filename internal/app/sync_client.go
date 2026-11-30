@@ -15,6 +15,8 @@ import (
 // backoff: network trouble, a timeout, a 5xx or a 429 (spec §7.2).
 type transientError struct{ error }
 
+func (e transientError) Unwrap() error { return e.error }
+
 // transient marks err as a transientError, without a url.Error's URL.
 func transient(err error) error { return transientError{noURL(err)} }
 
@@ -72,9 +74,9 @@ func (c syncClient) do(ctx context.Context, method, u string, body any) (*http.R
 	} else if res.StatusCode/100 != 2 {
 		res.Body.Close()
 		if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
-			return nil, fmt.Errorf("%s refused the credentials", c.name)
+			return nil, upstreamStatus{res.StatusCode, fmt.Errorf("%s refused the credentials", c.name)}
 		}
-		return nil, byStatus(res.StatusCode, fmt.Errorf("%s answered %s", c.name, res.Status))
+		return nil, byStatus(res.StatusCode, upstreamStatus{res.StatusCode, fmt.Errorf("%s answered %s", c.name, res.Status)})
 	}
 	res.Body = http.MaxBytesReader(nil, res.Body, c.limit)
 	return res, nil

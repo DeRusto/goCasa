@@ -26,7 +26,7 @@ const openMeteoType = "open_meteo"
 
 var meteoClient = feedClient
 
-func (openMeteo) Sync(ctx context.Context, a *App, _ integrationRow) error {
+func (openMeteo) Sync(ctx context.Context, a *App, in integrationRow) error {
 	hh, err := a.household(ctx)
 	if err != nil {
 		return err
@@ -58,9 +58,12 @@ func (openMeteo) Sync(ctx context.Context, a *App, _ integrationRow) error {
 	if err := sc.json(ctx, http.MethodGet, a.Upstreams.OpenMeteo+"/v1/forecast?"+q.Encode(), nil, &body); err != nil {
 		return err
 	}
-	if err := json.Unmarshal(body, new(forecast)); err != nil {
+	var f forecast
+	if err := json.Unmarshal(body, &f); err != nil {
 		return fmt.Errorf("Open-Meteo's answer isn't a forecast: %w", err)
 	}
+	in.count("forecast_days", len(f.Daily.Time))
+	in.count("forecast_hours", len(f.Hourly.Time))
 	_, err = a.exec(ctx, web.KindIntegration, `INSERT INTO weather_cache (id, lat, lon, units, fetched_at, body) VALUES (1, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET lat = excluded.lat, lon = excluded.lon, units = excluded.units, fetched_at = excluded.fetched_at, body = excluded.body`,
 		lat.Float64, lon.Float64, units, a.Now().Unix(), string(body))
@@ -264,6 +267,7 @@ func (a *App) saveWeather(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.settingsChanged(r.Context(), "weather")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
@@ -282,7 +286,7 @@ func (a *App) searchPlaces(w http.ResponseWriter, r *http.Request) {
 		res.Places, err = a.geocode(r.Context(), q)
 		switch {
 		case err != nil:
-			a.Log.Error("searching places", "err", err)
+			a.Log.Error("searching places", "component", "weather", "error", logError(err))
 			res.Message = "Couldn't reach Open-Meteo's place search. Try again in a moment."
 		case len(res.Places) == 0:
 			res.Message = "No places match “" + q + "”. Try just the town or city name."
@@ -340,7 +344,7 @@ func (a *App) geocode(ctx context.Context, name string) ([]web.Place, error) {
 func (a *App) getWeather(w http.ResponseWriter, r *http.Request) {
 	hh, f, err := a.cachedForecast(r.Context())
 	if err != nil {
-		a.Log.Error("reading cached weather", "err", err) // the page still renders, without weather
+		a.Log.Error("reading cached weather", "component", "weather", "error", logError(err)) // the page still renders, without weather
 		f = nil
 	}
 	p := web.WeatherPage{Place: hh.WeatherPlace, Off: !hh.WeatherLat.Valid}

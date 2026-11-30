@@ -86,7 +86,7 @@ func (a *App) household(ctx context.Context) (Household, error) {
 func (a *App) location(ctx context.Context) *time.Location {
 	h, err := a.household(ctx)
 	if err != nil {
-		a.Log.Error("reading household timezone", "err", err)
+		a.Log.Error("reading household timezone", "component", "settings", "error", logError(err))
 	}
 	return h.Zone
 }
@@ -96,7 +96,7 @@ func (a *App) location(ctx context.Context) *time.Location {
 func (a *App) clock(ctx context.Context) string {
 	h, err := a.household(ctx)
 	if err != nil {
-		a.Log.Error("reading household settings", "err", err)
+		a.Log.Error("reading household settings", "component", "settings", "error", logError(err))
 	}
 	return clockLayout(err != nil || h.Clock24)
 }

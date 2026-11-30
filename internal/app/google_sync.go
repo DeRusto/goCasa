@@ -106,6 +106,7 @@ func (googleSync) Sync(ctx context.Context, a *App, in integrationRow) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	var syncedCalendars, eventsReceived int
 	for _, c := range cals {
 		token := cur.Tokens[c.external]
 		if full {
@@ -118,7 +119,7 @@ func (googleSync) Sync(ctx context.Context, a *App, in integrationRow) error {
 		}
 		if errors.Is(err, errCalendarGone) {
 			// Removed or unshared in Google: hide it, keeping its events and Members, and sync the rest.
-			a.Log.Warn("hiding a google calendar google no longer has", "calendar", c.id)
+			a.Log.Warn("hiding a google calendar google no longer has", "component", "google", "calendar_id", c.id)
 			if _, err := a.exec(ctx, web.KindEvent, "UPDATE source_calendars SET enabled = 0 WHERE id = ?", c.id); err != nil {
 				return err
 			}
@@ -127,12 +128,16 @@ func (googleSync) Sync(ctx context.Context, a *App, in integrationRow) error {
 		if err != nil {
 			return err
 		}
+		syncedCalendars++
+		eventsReceived += len(items)
 		cur.Tokens[c.external] = next
 		cursor, _ := json.Marshal(cur)
 		if err := a.storeGoogleEvents(ctx, in.id, c.id, items, zone, token == "", string(cursor), now); err != nil {
 			return err
 		}
 	}
+	in.count("calendars_synced", syncedCalendars)
+	in.count("events_received", eventsReceived)
 	if full {
 		// A random time tomorrow, so Households don't all re-import at once.
 		cur.NextFull = dayAt(now.In(a.location(ctx)), 1).Add(rand.N(24 * time.Hour)).Unix()
@@ -161,7 +166,7 @@ func (a *App) googleAccess(ctx context.Context, refresh string) (string, error) 
 	case body.Error == "invalid_grant":
 		return "", errReconnect
 	case status != http.StatusOK || body.AccessToken == "":
-		return "", byStatus(status, fmt.Errorf("Google wouldn't refresh access (%d %s)", status, body.Error))
+		return "", byStatus(status, upstreamStatus{status, fmt.Errorf("Google wouldn't refresh access (%d %s)", status, body.Error)})
 	}
 	return body.AccessToken, nil
 }

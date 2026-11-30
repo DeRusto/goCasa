@@ -56,7 +56,10 @@ func (a *App) checkPIN(ctx context.Context, id int64, pin string) (pinResult, er
 		return "", err
 	}
 	if bcrypt.CompareHashAndPassword(hash, []byte(pin)) != nil {
+		a.Log.WarnContext(ctx, "wrong Admin PIN", "component", "auth", "admin_id", id)
 		if nowBlocked {
+			a.Log.WarnContext(ctx, "Admin PIN blocked", "component", "auth", "admin_id", id,
+				"blocked_until", time.Unix(now, 0).Add(pinBlock).UTC())
 			return pinBlocked, nil
 		}
 		return pinNo, nil

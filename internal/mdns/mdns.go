@@ -64,11 +64,12 @@ func interfaceOf(ip net.IP) (string, error) {
 // stops the server: any failure is logged. The returned channel closes once
 // advertising has stopped.
 func Advertise(ctx context.Context, log *slog.Logger, svc dnssd.Config) <-chan struct{} {
+	log = log.With("component", "mdns")
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		if err := respond(ctx, log, svc); err != nil && !errors.Is(err, context.Canceled) {
-			log.Error("mdns advertising stopped", "err", err)
+			log.Error("mdns advertising stopped", "error", err)
 		}
 	}()
 	return done

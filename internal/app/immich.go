@@ -120,6 +120,9 @@ func (immich) Sync(ctx context.Context, a *App, in integrationRow) error {
 	if _, err := a.DB.ExecContext(ctx, "UPDATE integrations SET config_json = json_set(config_json, '$.memories_note', ?) WHERE id = ?", note, in.id); err != nil {
 		return err
 	}
+	in.count("albums_found", len(albums))
+	in.count("people_found", len(people))
+	in.count("photos_found", len(assets))
 	return a.replacePhotos(ctx, photoSourceImmich, assets)
 }
 
@@ -412,6 +415,7 @@ func (a *App) disconnectImmich(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.settingsChanged(r.Context(), "immich_disconnected")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
@@ -453,6 +457,7 @@ func (a *App) saveImmichPicks(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.settingsChanged(r.Context(), "immich_picks")
 	a.refreshImmich(w, r)
 }
 
@@ -516,7 +521,7 @@ func (a *App) immichSettings(ctx context.Context, st map[int64]integrationHealth
 func (a *App) prefetchPhotos(ctx context.Context, _ time.Time) error {
 	for _, id := range a.upcoming(immichPrefetch) {
 		if _, err := a.cachedPhoto(ctx, id); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			a.Log.Warn("prefetching a photo from Immich", "photo", id, "err", err) // the re-list records outages
+			a.Log.Warn("prefetching a photo from Immich", "component", "immich", "photo_id", id, "error", logError(err)) // the re-list records outages
 			return nil
 		}
 	}
@@ -621,7 +626,7 @@ func (a *App) getPhoto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		a.Log.Warn("fetching a photo from Immich", "photo", id, "err", err)
+		a.Log.Warn("fetching a photo from Immich", "component", "immich", "photo_id", id, "error", logError(err))
 		http.Error(w, "photo unavailable", http.StatusBadGateway)
 		return
 	}

@@ -133,6 +133,12 @@ func (mealie) Sync(ctx context.Context, a *App, in integrationRow) error {
 		}
 		lists = append(lists, full)
 	}
+	in.count("lists_received", len(lists))
+	items := 0
+	for _, list := range lists {
+		items += len(list.Items)
+	}
+	in.count("items_received", items)
 	changed := false // a poll that found nothing new publishes nothing
 	return a.inTxIf(ctx, &changed, func(tx *sql.Tx) error {
 		before, err := totalChanges(ctx, tx)
@@ -264,6 +270,7 @@ func (a *App) disconnectMealie(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.settingsChanged(r.Context(), "mealie_disconnected")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
@@ -275,6 +282,7 @@ func (a *App) hideMealieList(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.settingsChanged(r.Context(), "mealie_list_visibility")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
@@ -369,7 +377,7 @@ func (a *App) mealieWrite(ctx context.Context, m *mirror, write func(ctx context
 		}
 		if err != nil && !errors.Is(err, errMealieGone) {
 			// Recorded before the lock goes, so a write waiting on it sees Mealie down.
-			a.Log.Warn("Mealie write failed", "err", err)
+			a.Log.Warn("Mealie write failed", "component", "mealie", "error", logError(err))
 			recErr = a.integrations.RecordFailure(ctx, m.c.id, err)
 		}
 		return nil
@@ -382,7 +390,7 @@ func (a *App) mealieWrite(ctx context.Context, m *mirror, write func(ctx context
 	}
 	// Poll soon after every write, on the next scheduler tick.
 	if err := a.integrations.PollSoon(ctx, m.c.id); err != nil {
-		a.Log.Error("scheduling a Mealie poll", "err", err)
+		a.Log.Error("scheduling a Mealie poll", "component", "mealie", "error", logError(err))
 	}
 	switch {
 	case errors.Is(err, errMealieGone):

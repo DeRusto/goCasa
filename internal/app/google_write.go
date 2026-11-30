@@ -126,7 +126,7 @@ func (g googleAPI) call(ctx context.Context, method, id, etag string, in, out an
 	}
 	res, err := googleClient.Do(req)
 	if err != nil {
-		g.a.Log.Warn("google write failed", "method", method, "err", err)
+		g.a.Log.Warn("google write failed", "component", "google", "method", method, "error", logError(err))
 		return errUnreachable
 	}
 	defer res.Body.Close()
@@ -511,7 +511,7 @@ func (a *App) writeGoogle(ctx context.Context, row googleRow, sc scope, c, was e
 	}
 	if err := g.call(ctx, http.MethodPatch, row.series, master.Etag, map[string]any{"recurrence": old}, nil); err != nil {
 		if derr := g.call(context.WithoutCancel(ctx), http.MethodDelete, made.ID, "", nil, nil); derr != nil {
-			a.Log.Error("a split's new google series outlived its failure", "calendar", row.calendarID, "series", made.ID, "err", derr)
+			a.Log.Error("a split's new google series outlived its failure", "component", "google", "calendar_id", row.calendarID, "error", logError(derr))
 			return googleResult{full: true}, &refusal{msg: "GoCasa made the new Series in Google but couldn't end the old one or take the new one back: fix the overlap in Google.", status: http.StatusBadGateway}
 		}
 		return googleResult{}, err
