@@ -61,7 +61,24 @@ Prefer a published image or a bare binary? Each [release](https://github.com/DeR
 
 ## Data and photos
 
-Data lives in the `gocasa-data` volume at `/data` (`app.db`, `backups/`, `photo-cache/`, `photos/`). To use a bind mount instead, make the host directory writable by UID 65532, which the container runs as: `sudo chown 65532:65532 ./data`.
+Data lives in the `gocasa-data` volume at `/data` (`app.db`, `backups/`, `photo-cache/`, `photos/`).
+
+### Docker bind mounts and ownership
+
+The Docker image runs as `65532:65532` by default. A new named volume inherits that ownership on first mount. A bind mount such as `./data:/data` keeps the host directory's ownership and permissions. If GoCasa can't write to the directory, startup can fail with `open database: unable to open database file (14)`.
+
+- Give the container's default user ownership of the host directory with `sudo chown 65532:65532 ./data`. For an existing data directory, make sure the database and other files GoCasa writes are writable by that user too.
+- Keep the host ownership and run GoCasa as that owner. Use `id <user>` (for example, `id apps`) to find the numeric UID and GID. Set `user` on the `gocasa` service and replace `gocasa-data:/data` with the bind mount in `compose.yaml`. Substitute your own UID and GID for `1000:1000`.
+
+  ```yaml
+  services:
+    gocasa:
+      user: "1000:1000"
+      volumes:
+        - ./data:/data
+  ```
+
+### Screensaver photos
 
 The screensaver's Fallback folder is `/data/photos`: when Immich has no photos to show, it shows the JPEG, PNG and WebP images there, subfolders included, rescanned hourly and on "Refresh now". Bind-mount a folder of your own images there, read-only is fine: `- ./photos:/data/photos:ro`.
 
