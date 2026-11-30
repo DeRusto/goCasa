@@ -61,7 +61,24 @@ Prefer a published image or a bare binary? Each [release](https://github.com/DeR
 
 ## Data and photos
 
-Data lives in the `gocasa-data` volume at `/data` (`app.db`, `backups/`, `photo-cache/`, `photos/`). To use a bind mount instead, make the host directory writable by UID 65532, which the container runs as: `sudo chown 65532:65532 ./data`.
+Data lives in the `gocasa-data` volume at `/data` (`app.db`, `backups/`, `photo-cache/`, `photos/`).
+
+### Docker bind mounts and ownership
+
+The Docker image runs as `65532:65532` by default. A new named volume inherits that ownership on first mount. A bind mount such as `./data:/data` keeps the host directory's ownership and permissions. If GoCasa can't write to the directory, startup can fail with `open database: unable to open database file (14)`.
+
+- Give the container's default user ownership of the host directory with `sudo chown 65532:65532 ./data`. For an existing data directory, make sure the database and other files GoCasa writes are writable by that user too.
+- Keep the host ownership and run GoCasa as that owner. Use `id <user>` (for example, `id apps`) to find the numeric UID and GID. Set `user` on the `gocasa` service and replace `gocasa-data:/data` with the bind mount in `compose.yaml`. Substitute your own UID and GID for `1000:1000`.
+
+  ```yaml
+  services:
+    gocasa:
+      user: "1000:1000"
+      volumes:
+        - ./data:/data
+  ```
+
+### Screensaver photos
 
 The screensaver's Fallback folder is `/data/photos`: when Immich has no photos to show, it shows the JPEG, PNG and WebP images there, subfolders included, rescanned hourly and on "Refresh now". Bind-mount a folder of your own images there, read-only is fine: `- ./photos:/data/photos:ro`.
 
@@ -119,23 +136,24 @@ Replace the image and start it. Migrations are embedded in the binary and run at
 
 The [GoCasa Display app](https://github.com/DeRusto/gocasa-android) turns a tablet into a Wall display and can find GoCasa by itself over mDNS (DNS-SD, also called Bonjour or Zeroconf) instead of you typing an address. Advertising is off by default. With `MDNS=1` GoCasa announces itself as type `_gocasa._tcp`, named `GoCasa` (or `MDNS_NAME`), on the port it listens on, with TXT `txtvers=1` and `ver=<GoCasa version>`. If another GoCasa on the LAN already has the name, it becomes `GoCasa (2)`. It stops announcing when GoCasa shuts down. If advertising fails, GoCasa logs `mdns advertising stopped` (or `mdns not advertising` when `ADDR` is a loopback address the LAN can't reach) and keeps serving; the app's "Enter address" option always works.
 
-The Display app opens `http://<the address it found>:<port>/`, never `BASE_URL`, so the advertised port must be one a tablet on the LAN can reach.
+GoCasa advertises its own listen port from `ADDR`. Docker port mappings and the port in `BASE_URL` don't change the advert. The Display app opens `http://<the address it found>:<port>/`, so the advertised port must be one a tablet on the LAN can reach.
 
 **Bare binary:** set `MDNS=1` and start it. Check from another machine: `dns-sd -B _gocasa._tcp` (macOS) or `avahi-browse -rt _gocasa._tcp` (Linux).
 
-**Docker on Linux, host network:** mDNS can't reach the LAN from Docker's default bridge network. Run GoCasa on the host's network instead, in `compose.yaml`:
+**Docker on Linux, host network:** mDNS usually stays inside Docker's default bridge network. Run GoCasa on the host's network and set `ADDR` to the port you want, for example `:6888`, in `compose.yaml`:
 
 ```yaml
 services:
   gocasa:
-    network_mode: host   # replaces ports: GoCasa listens on the host's :8080 directly
+    network_mode: host
     environment:
+      ADDR: ":6888"
       MDNS: "1"
 ```
 
 Remove the `ports:` section, since it doesn't apply with `network_mode: host`. This recipe is for Docker Engine on Linux. Docker Desktop for Mac and Windows runs containers in a VM, where host networking doesn't reach the LAN the same way; run the bare binary there instead.
 
-**Docker bridge network (the default `compose.yaml`), on a Linux host running Avahi:** leave `MDNS` off and let the host's Avahi advertise GoCasa. Copy [`docs/avahi/gocasa.service`](docs/avahi/gocasa.service) to `/etc/avahi/services/gocasa.service` on the Docker host, set its `<port>` to the host port you publish (`8080` by default) and its `ver` to the GoCasa version you run. Avahi picks it up at once. Update `ver` when you upgrade, since the app uses it only to say GoCasa is too old.
+**Docker bridge network (the default `compose.yaml`):** with a `6888:8080` port mapping, GoCasa still listens on and would advertise `8080`. Leave `MDNS` off and use "Enter address" in the Display app with `http://<host>:6888/`. For automatic discovery on a Linux host running Avahi, copy [`docs/avahi/gocasa.service`](docs/avahi/gocasa.service) to `/etc/avahi/services/gocasa.service` on the Docker host. Set its `<port>` to the published host port (`6888` in this example) and its `ver` to the GoCasa version you run. Avahi picks it up at once. Update `ver` when you upgrade, since the app uses it only to say GoCasa is too old.
 
 ## HTTPS
 
