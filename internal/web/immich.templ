@@ -59,19 +59,11 @@ templ ImmichSection(m *Immich) {
 				default:
 					<p role="status">{ strconv.Itoa(m.Photos) } photos in the rotation.</p>
 			}
-			<form method="post" action="/settings/immich/picks" class="flex flex-col items-start gap-3 [&>fieldset]:w-full">
-				<fieldset>
-					<legend>Albums</legend>
-					for _, p := range m.Albums {
-						@immichPick("album", p)
-					}
-				</fieldset>
-				<fieldset>
-					<legend>People</legend>
-					for _, p := range m.People {
-						@immichPick("person", p)
-					}
-				</fieldset>
+			<form method="post" action="/settings/immich/picks" class="flex flex-col items-start gap-3">
+				<div class="grid w-full gap-2 sm:grid-cols-2">
+					@immichPicker("album", "Albums", "albums", m.Albums)
+					@immichPicker("person", "People", "people", m.People)
+				</div>
 				<p class="text-muted">A photo in a hidden album, or showing a hidden person, never shows, even if a shown one has it.</p>
 				<label><input type="checkbox" name="memories" checked?={ m.Memories }/> Memories: today's "on this day" photos</label>
 				<label><input type="checkbox" name="favorites" checked?={ m.Favorites }/> Favorites only</label>
@@ -86,6 +78,9 @@ templ ImmichSection(m *Immich) {
 				<p id="immich-rating-note" class="text-muted">Favorites only and Minimum rating narrow the albums and people, never Memories. With a minimum set, unrated photos don't show.</p>
 				<button class="btn-primary">Save photos</button>
 			</form>
+			if len(m.Albums) > 0 || len(m.People) > 0 {
+				<script defer src="/static/immich-picker.js"></script>
+			}
 			@integrationActions() {
 				<form method="post" action="/settings/immich/refresh">
 					<button>Refresh now</button>
@@ -98,13 +93,64 @@ templ ImmichSection(m *Immich) {
 	</section>
 }
 
+func immichPickCounts(picks []ImmichPick) (shown, hidden int) {
+	for _, p := range picks {
+		if p.Excluded {
+			hidden++
+		} else if p.Picked {
+			shown++
+		}
+	}
+	return
+}
+
+templ immichPicker(kind, title, noun string, picks []ImmichPick) {
+	<div class="rounded-lg border border-line p-3" data-immich-picker>
+		<div class="flex flex-wrap items-center justify-between gap-2">
+			<div>
+				<h3>{ title }</h3>
+				if len(picks) == 0 {
+					<p class="text-sm text-muted">No { noun } found in Immich.</p>
+				} else {
+					{{ shown, hidden := immichPickCounts(picks) }}
+					<p id={ "immich-" + kind + "-summary" } class="text-sm text-muted" data-picker-summary>
+						{ strconv.Itoa(shown) } shown · { strconv.Itoa(hidden) } hidden
+					</p>
+				}
+			</div>
+			if len(picks) > 0 {
+				<button type="button" aria-haspopup="dialog" aria-controls={ "immich-" + kind + "-picker" } aria-describedby={ "immich-" + kind + "-summary" } data-picker-open>Choose { noun }</button>
+			}
+		</div>
+		if len(picks) > 0 {
+			<dialog id={ "immich-" + kind + "-picker" } aria-labelledby={ "immich-" + kind + "-title" } class="flyout max-h-[calc(100dvh-2rem)] w-[36rem] gap-3 overflow-hidden [&[open]]:flex">
+				<div class="flex items-center justify-between gap-2">
+					<h3 id={ "immich-" + kind + "-title" } class="text-lg">Choose { noun }</h3>
+					<button type="button" autofocus data-picker-close>Done</button>
+				</div>
+				<label class="flex-col items-stretch gap-1 text-sm">
+					Search { noun }
+					<input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" class="w-full" data-picker-search/>
+				</label>
+				<p class="text-sm text-muted" role="status" data-picker-results>{ strconv.Itoa(len(picks)) } available</p>
+				<div class="min-h-0 overflow-y-auto overscroll-contain" data-picker-list>
+					for _, p := range picks {
+						@immichPick(kind, p)
+					}
+				</div>
+				<p class="text-sm text-muted">Use Save photos in Settings to apply your choices.</p>
+			</dialog>
+		}
+	</div>
+}
+
 // immichPick is album or person p's Show / Hide / neither choice.
 templ immichPick(kind string, p ImmichPick) {
-	<fieldset class="flex flex-wrap items-center gap-2">
+	<fieldset class="mb-2 min-w-0 gap-1 p-2 last:mb-0 sm:gap-2" data-pick-name={ p.Name }>
 		<legend class="sr-only">{ p.Name }</legend>
-		<span aria-hidden="true">{ p.Name }</span>
-		<label class="pick"><input type="radio" name={ kind + ":" + p.ID } value="show" checked?={ p.Picked && !p.Excluded }/> Show</label>
-		<label class="pick"><input type="radio" name={ kind + ":" + p.ID } value="hide" checked?={ p.Excluded }/> Hide</label>
-		<label class="pick"><input type="radio" name={ kind + ":" + p.ID } value="" checked?={ !p.Picked && !p.Excluded }/> Neither</label>
+		<span class="w-full min-w-0 text-sm font-medium wrap-anywhere sm:w-auto sm:flex-1" aria-hidden="true">{ p.Name }</span>
+		<label class="pick gap-1 px-2 text-sm has-[:focus-visible]:outline-2"><input type="radio" name={ kind + ":" + p.ID } value="show" checked?={ p.Picked && !p.Excluded }/> Show</label>
+		<label class="pick gap-1 px-2 text-sm has-[:focus-visible]:outline-2"><input type="radio" name={ kind + ":" + p.ID } value="hide" checked?={ p.Excluded }/> Hide</label>
+		<label class="pick gap-1 px-2 text-sm has-[:focus-visible]:outline-2"><input type="radio" name={ kind + ":" + p.ID } value="" checked?={ !p.Picked && !p.Excluded }/> Neither</label>
 	</fieldset>
 }
