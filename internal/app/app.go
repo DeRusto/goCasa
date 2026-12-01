@@ -183,6 +183,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /calendar/sync", a.syncNow)
 	mux.HandleFunc("GET /lists", a.getLists)
 	mux.HandleFunc("POST /lists", a.createList)
+	mux.HandleFunc("POST /lists/{id}/delete", a.deleteList)
 	mux.HandleFunc("POST /lists/{id}/items", a.addItem)
 	mux.HandleFunc("POST /lists/{list}/items/{id}", a.checkItem)
 	mux.HandleFunc("POST /lists/{list}/items/{id}/move", a.moveItem)

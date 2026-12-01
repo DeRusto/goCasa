@@ -88,6 +88,21 @@ func (a *App) createList(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/lists", http.StatusSeeOther)
 }
 
+func (a *App) deleteList(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	ctx := r.Context()
+	// Mealie owns Mirrored lists. Their visibility is managed in Settings.
+	// Deleting a local list also removes all its items via the foreign key.
+	err = a.inTx(ctx, func(tx *sql.Tx) error {
+		return execOne(ctx, tx, "DELETE FROM shopping_lists WHERE id = ? AND integration_id IS NULL", id)
+	}, web.KindList)
+	a.listDone(w, r, err)
+}
+
 func (a *App) addItem(w http.ResponseWriter, r *http.Request) {
 	list, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	note := text(r, "note", 200)
