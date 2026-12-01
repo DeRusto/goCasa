@@ -35,6 +35,9 @@ templ Lists(lists []ShoppingList, msg string) {
 				for _, l := range lists {
 					<section class="card flex flex-col gap-3" data-list={ id(l.ID) }>
 						<h2>{ l.Name }</h2>
+						if l.Mirrored {
+							<p class="text-sm text-muted">Managed in Mealie. <a href="/settings#mealie">Hide in Settings</a></p>
+						}
 						if l.ReadOnly {
 							<p role="status">GoCasa can't reach Mealie, so this list shows its last contents and can't be changed until Mealie answers again.</p>
 						}
@@ -82,6 +85,11 @@ templ Lists(lists []ShoppingList, msg string) {
 							</form>
 							<form method="post" action={ templ.SafeURL("/lists/" + id(l.ID) + "/clear") } class="flex justify-end">
 								<button class="border-0 bg-transparent text-sm text-muted">Clear checked from { l.Name }</button>
+							</form>
+						}
+						if !l.Mirrored {
+							<form method="post" action={ templ.SafeURL("/lists/" + id(l.ID) + "/delete") } onsubmit="return confirm('Permanently delete this list and all its items?')" class="flex justify-end">
+								<button class="btn-danger" aria-label={ "Delete list " + l.Name }>Delete list</button>
 							</form>
 						}
 					</section>
