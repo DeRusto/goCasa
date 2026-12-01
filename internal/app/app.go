@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -43,7 +42,7 @@ type Options struct {
 	Config    config.Config
 	Now       func() time.Time // nil = time.Now
 	Upstreams Upstreams
-	Logger    *slog.Logger // nil = slog.Default()
+	Logger    *slog.Logger // nil discards logs
 }
 
 type App struct {
@@ -58,7 +57,7 @@ type App struct {
 	integrations integrations
 	photos       photoDeck
 
-	folderMu      sync.Mutex
+	folderJob     *job
 	folderScanned time.Time // the Fallback folder's last scan
 
 	householdReads atomic.Int64 // queries on household_settings, for a test
@@ -70,7 +69,7 @@ func New(ctx context.Context, o Options) (*App, error) {
 		o.Now = time.Now
 	}
 	if o.Logger == nil {
-		o.Logger = slog.Default()
+		o.Logger = slog.New(slog.DiscardHandler)
 	}
 	if err := os.MkdirAll(o.Config.DataDir, 0o750); err != nil {
 		return nil, err
@@ -79,15 +78,28 @@ func New(ctx context.Context, o Options) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
+	from, err := db.SchemaVersion(ctx, d)
+	if err != nil {
+		d.Close()
+		return nil, fmt.Errorf("read database schema version: %w", err)
+	}
 	// Named by schema version so a same-day second upgrade keeps the first
 	// rollback point; never pruned (see dailyBackups).
 	preMigration := func(from int) error {
 		now := o.Now()
-		return backup(ctx, d, backupDir(o.Config.DataDir), backupDay(now, o.Config.Location)+fmt.Sprintf("-pre-v%d.db", from), now)
+		return backup(ctx, o.Logger, d, backupDir(o.Config.DataDir), backupDay(now, o.Config.Location)+fmt.Sprintf("-pre-v%d.db", from), "pre_migration", now)
 	}
 	if err := db.Migrate(ctx, d, db.Migrations, preMigration); err != nil {
 		d.Close()
 		return nil, err
+	}
+	to, err := db.SchemaVersion(ctx, d)
+	if err != nil {
+		d.Close()
+		return nil, fmt.Errorf("read migrated database schema version: %w", err)
+	}
+	if to != from {
+		o.Logger.InfoContext(ctx, "database migrations applied", "component", "database", "schema_from", from, "schema_to", to)
 	}
 	a := &App{
 		Config:    o.Config,
@@ -103,8 +115,9 @@ func New(ctx context.Context, o Options) (*App, error) {
 		d.Close()
 		return nil, fmt.Errorf("startup backup: %w", err)
 	}
+	a.Scheduler.Add("expired Routine ticks", func(time.Time) bool { return true }, a.pruneRoutineTicks)
 	a.Scheduler.Add("integrations", func(time.Time) bool { return true }, a.syncDue)
-	a.Scheduler.Add("fallback folder", a.folderScanDue, a.scanFolder)
+	a.folderJob = a.Scheduler.add("fallback_folder", "fallback folder", a.folderScanDue, a.scanFolder)
 	a.Scheduler.Add("photo prefetch", func(time.Time) bool { return true }, a.prefetchPhotos)
 	a.handler = a.routes()
 	return a, nil
@@ -138,6 +151,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /setup", a.postSetup)
 	mux.HandleFunc("GET /lock", a.getLock)
 	mux.HandleFunc("POST /lock", a.postLock)
+	mux.HandleFunc("GET /lock/continue", a.continueUnlock)
 	mux.HandleFunc("POST /lock/now", a.postLockNow)
 	mux.HandleFunc("POST /settings/members", a.requireUnlock(a.createMember))
 	mux.HandleFunc("POST /settings/members/{id}", a.requireUnlock(a.updateMember))
@@ -145,6 +159,9 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /settings/members/{id}/avatar", a.requireUnlock(a.uploadAvatar))
 	mux.HandleFunc("POST /settings/members/{id}/avatar/delete", a.requireUnlock(a.deleteAvatar))
 	mux.HandleFunc("GET /members/{id}", a.getMemberPage)
+	mux.HandleFunc("POST /members/{id}/routine-chores/{chore}", a.tickRoutineChore)
+	mux.HandleFunc("GET /members/{id}/routines/{routine}/confirm", a.getRoutinePIN)
+	mux.HandleFunc("POST /members/{id}/routines/{routine}/confirm", a.confirmRoutine)
 	mux.HandleFunc("GET /members/{id}/avatar", a.getAvatar)
 	mux.HandleFunc("GET /api/v1/members", a.apiMembers)
 	mux.HandleFunc("POST /api/v1/pin", a.apiPIN)
@@ -159,7 +176,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /settings/mealie", a.requireUnlock(a.connectMealie))
 	mux.HandleFunc("POST /settings/mealie/delete", a.requireUnlock(a.disconnectMealie))
 	mux.HandleFunc("POST /settings/mealie-lists/{id}", a.requireUnlock(a.hideMealieList))
-	mux.HandleFunc("POST /settings/immich", a.requireUnlock(a.connectImmich))
+	mux.HandleFunc("POST /settings/immich", a.connectImmich)
 	mux.HandleFunc("POST /settings/immich/delete", a.requireUnlock(a.disconnectImmich))
 	mux.HandleFunc("POST /settings/immich/picks", a.requireUnlock(a.saveImmichPicks))
 	mux.HandleFunc("POST /settings/immich/refresh", a.requireUnlock(a.refreshImmich))
@@ -183,6 +200,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /calendar/sync", a.syncNow)
 	mux.HandleFunc("GET /lists", a.getLists)
 	mux.HandleFunc("POST /lists", a.createList)
+	mux.HandleFunc("POST /lists/{id}/delete", a.deleteList)
 	mux.HandleFunc("POST /lists/{id}/items", a.addItem)
 	mux.HandleFunc("POST /lists/{list}/items/{id}", a.checkItem)
 	mux.HandleFunc("POST /lists/{list}/items/{id}/move", a.moveItem)
@@ -221,14 +239,14 @@ func (a *App) routes() http.Handler {
 	if err := csrf.AddTrustedOrigin(a.Config.BaseURL.Scheme + "://" + a.Config.BaseURL.Host); err != nil {
 		panic(err) // BASE_URL is validated by config.Load
 	}
-	return csrf.Handler(a.withUnlock(a.withHousehold(mux)))
+	return a.accessLog(csrf.Handler(a.withUnlock(a.withHousehold(mux))))
 }
 
 func (a *App) healthz(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	if err := a.DB.QueryRowContext(ctx, "SELECT 1").Scan(new(int)); err != nil {
-		a.Log.Error("healthz: db ping failed", "err", err)
+		a.Log.Error("healthz: db ping failed", "component", "http", "error", logError(err))
 		http.Error(w, "db unavailable", http.StatusServiceUnavailable)
 		return
 	}

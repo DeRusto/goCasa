@@ -65,11 +65,13 @@ type immichConn struct {
 	sc   syncClient
 }
 
+// errImmichRefused is Immich's 401 or 403: the key, or one of its permissions, refused.
+var errImmichRefused = errors.New("Immich refused the API key: it needs asset.read, asset.view, album.read, person.read and memory.read")
+
 func newImmichConn(base, key string) immichConn {
-	refused := errors.New("Immich refused the API key: it needs asset.read, asset.view, album.read, person.read and memory.read")
 	return immichConn{base, syncClient{name: "Immich", client: immichClient,
 		header: http.Header{"X-Api-Key": {key}, "Accept": {"application/json"}}, // never ?apiKey=, which ends up in logs
-		limit:  50 << 20, overrides: map[int]error{http.StatusUnauthorized: refused, http.StatusForbidden: refused}}}
+		limit:  50 << 20, overrides: map[int]error{http.StatusUnauthorized: errImmichRefused, http.StatusForbidden: errImmichRefused}}}
 }
 
 // call sends body (if any) as JSON to Immich and decodes its answer into out.
@@ -104,18 +106,23 @@ func (immich) Sync(ctx context.Context, a *App, in integrationRow) error {
 	}
 	var note string
 	if cfg.Memories {
-		mem, err := c.memories(ctx, a.Now())
+		mem, err := c.memories(ctx, a.today(ctx))
 		switch {
 		case errors.As(err, new(transientError)):
 			return err
-		case err != nil: // a key without memory.read: the other picks still show
+		case errors.Is(err, errImmichRefused): // a key without memory.read: the other picks still show
 			note = "Memories show nothing: Immich refused the API key's memory.read permission. Make a new key with it, then disconnect and connect again."
+		case err != nil: // Immich rejected the request itself: the other picks still show
+			note = "Memories show nothing: Immich couldn't read them (" + err.Error() + ")."
 		}
 		assets = append(assets, mem...)
 	}
 	if _, err := a.DB.ExecContext(ctx, "UPDATE integrations SET config_json = json_set(config_json, '$.memories_note', ?) WHERE id = ?", note, in.id); err != nil {
 		return err
 	}
+	in.count("albums_found", len(albums))
+	in.count("people_found", len(people))
+	in.count("photos_found", len(assets))
 	return a.replacePhotos(ctx, photoSourceImmich, assets)
 }
 
@@ -256,12 +263,16 @@ func (c immichConn) search(ctx context.Context, cfg immichConfig) ([]immichAsset
 	return all, nil
 }
 
-// memories is the photos of today's Immich Memories ("on this day").
-func (c immichConn) memories(ctx context.Context, now time.Time) ([]immichAsset, error) {
+// today is the Household's date now, in its own timezone.
+func (a *App) today(ctx context.Context) time.Time { return a.Now().In(a.location(ctx)) }
+
+// memories is the photos of day's Immich Memories ("on this day"). Immich
+// v3.2 and later take for= only as a date, YYYY-MM-DD (#144).
+func (c immichConn) memories(ctx context.Context, day time.Time) ([]immichAsset, error) {
 	var ms []struct {
 		Assets []immichAsset `json:"assets"`
 	}
-	if err := c.call(ctx, http.MethodGet, "/api/memories?for="+url.QueryEscape(now.UTC().Format(time.RFC3339)), nil, &ms); err != nil {
+	if err := c.call(ctx, http.MethodGet, "/api/memories?for="+day.Format(time.DateOnly), nil, &ms); err != nil {
 		return nil, err
 	}
 	var out []immichAsset
@@ -363,9 +374,17 @@ func (a *App) immichOf(ctx context.Context) (int64, immichConn, error) {
 	return id, newImmichConn(cfg.URL, string(key)), err
 }
 
+const immichConnectRetry = "/settings?retry=immich"
+const immichConnectInterrupted = "Immich was not connected. Enter its address and API key again in Settings."
+
 // connectImmich checks the server is Immich v3.2+ and takes the key, then
 // adds it and lists what can be picked.
 func (a *App) connectImmich(w http.ResponseWriter, r *http.Request) {
+	if unlockedAdmin(r.Context()) == 0 {
+		// Leave the submitted key out of the return URL and require an explicit retry.
+		redirectToLock(w, r, immichConnectRetry)
+		return
+	}
 	raw := strings.TrimRight(strings.TrimSpace(r.PostFormValue("url")), "/")
 	key := strings.TrimSpace(r.PostFormValue("key"))
 	msg, err := a.integrations.Connect(r.Context(), newIntegration{typ: immichType, name: "Immich", url: raw, secret: key,
@@ -384,7 +403,9 @@ func (a *App) connectImmich(w http.ResponseWriter, r *http.Request) {
 			if _, _, err := c.pickable(ctx); err != nil {
 				return "Immich didn't take that API key: " + err.Error()
 			}
-			if _, err := c.memories(ctx, a.Now()); err != nil {
+			// A refused memory.read, or Immich down, stops the connect; any other
+			// rejection doesn't, as albums and people work: the sync's note says why.
+			if _, err := c.memories(ctx, a.today(ctx)); errors.Is(err, errImmichRefused) || errors.As(err, new(transientError)) {
 				return "Immich didn't take that API key: " + err.Error()
 			}
 			return ""
@@ -402,6 +423,7 @@ func (a *App) disconnectImmich(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.settingsChanged(r.Context(), "immich_disconnected")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
@@ -443,6 +465,7 @@ func (a *App) saveImmichPicks(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.settingsChanged(r.Context(), "immich_picks")
 	a.refreshImmich(w, r)
 }
 
@@ -506,7 +529,7 @@ func (a *App) immichSettings(ctx context.Context, st map[int64]integrationHealth
 func (a *App) prefetchPhotos(ctx context.Context, _ time.Time) error {
 	for _, id := range a.upcoming(immichPrefetch) {
 		if _, err := a.cachedPhoto(ctx, id); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			a.Log.Warn("prefetching a photo from Immich", "photo", id, "err", err) // the re-list records outages
+			a.Log.Warn("prefetching a photo from Immich", "component", "immich", "photo_id", id, "error", logError(err)) // the re-list records outages
 			return nil
 		}
 	}
@@ -611,7 +634,7 @@ func (a *App) getPhoto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		a.Log.Warn("fetching a photo from Immich", "photo", id, "err", err)
+		a.Log.Warn("fetching a photo from Immich", "component", "immich", "photo_id", id, "error", logError(err))
 		http.Error(w, "photo unavailable", http.StatusBadGateway)
 		return
 	}

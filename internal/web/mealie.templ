@@ -20,7 +20,7 @@ type MealieList struct {
 }
 
 templ MealieSection(m *Mealie) {
-	<section class="card flex flex-col gap-3">
+	<section id="mealie" class="card flex flex-col gap-3">
 		<h2>Mealie</h2>
 		if m == nil {
 			<p class="text-muted">Mirror a Mealie household's shopping lists (Mealie v2.0 or later). Make an API token in Mealie under Profile > API Tokens.</p>

@@ -27,7 +27,7 @@ func (a *App) getToday(w http.ResponseWriter, r *http.Request) {
 		p.Days[i] = calendarDay(evs, dayAt(today, i), today, now.Unix(), clock)
 	}
 	if p.Weather, err = a.weatherHeader(r.Context()); err != nil {
-		a.Log.Error("reading cached weather", "err", err) // the page still renders, without weather
+		a.Log.Error("reading cached weather", "component", "weather", "error", logError(err)) // the page still renders, without weather
 	}
 	cs, err := a.chores(r.Context())
 	if err != nil {

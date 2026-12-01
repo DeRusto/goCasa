@@ -151,6 +151,7 @@ func (a *App) saveHousehold(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.settingsChanged(r.Context(), "household")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
@@ -228,6 +229,7 @@ func (a *App) setWallDisplay(w http.ResponseWriter, r *http.Request) {
 		c.Value, c.MaxAge = "on", deviceCookieAge
 	}
 	http.SetCookie(w, c)
+	a.settingsChanged(r.Context(), "wall_display")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
@@ -239,6 +241,7 @@ func (a *App) setMotionWake(w http.ResponseWriter, r *http.Request) {
 		c.Value, c.MaxAge = "on", deviceCookieAge
 	}
 	http.SetCookie(w, c)
+	a.settingsChanged(r.Context(), "motion_wake")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
@@ -247,7 +250,7 @@ func (a *App) setMotionWake(w http.ResponseWriter, r *http.Request) {
 // hours. Entering it ends any Admin unlock; a touch goes to "/", the Default
 // view at today.
 func (a *App) getScreensaver(w http.ResponseWriter, r *http.Request) {
-	a.clearUnlock(w) // after withUnlock's refresh, so this later Set-Cookie wins
+	a.clearUnlock(w, r, "screensaver") // after withUnlock's refresh, so this later Set-Cookie wins
 	now := a.Now().In(a.location(r.Context()))
 	today := dayAt(now, 0)
 	hh, err := a.household(r.Context())
@@ -279,9 +282,10 @@ func (a *App) getScreensaver(w http.ResponseWriter, r *http.Request) {
 		Days: [2]web.CalendarDay{calendarDay(evs, today, today, now.Unix(), clock)},
 	}
 	if p.Weather, err = a.weatherHeader(r.Context()); err != nil {
-		a.Log.Error("reading cached weather", "err", err) // the screensaver still shows, without weather
+		a.Log.Error("reading cached weather", "component", "weather", "error", logError(err)) // the screensaver still shows, without weather
 	}
-	a.render(w, r, http.StatusOK, web.Screensaver(p, web.Slides{Photos: photos, Seconds: left, Fit: hh.PhotoFit, Zoom: hh.PhotoZoom}, secondsTo(now, turn)))
+	slides := web.Slides{Photos: photos, Seconds: left, SecondsPerPhoto: hh.SecondsPerPhoto, Fit: hh.PhotoFit, Zoom: hh.PhotoZoom}
+	a.render(w, r, http.StatusOK, web.Screensaver(p, slides, secondsTo(now, turn)))
 }
 
 // secondsTo is the whole seconds from now until t, rounded up; 0 for a zero t.

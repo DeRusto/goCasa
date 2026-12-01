@@ -8,15 +8,14 @@ type Photo struct {
 	Caption string `json:"caption"`
 }
 
-// Slides is what the screensaver's photos show: the step showing now (no
-// photos for plain dark) and the seconds it still shows, under the
-// Household's fit ("fill" crops to the screen, "blur" fits the photo over a
-// blurred copy) and slow zoom.
+// Slides is the current step (no photos for plain dark), its remaining
+// seconds, and the Household's photo interval, fit and zoom settings.
 type Slides struct {
-	Photos  []Photo
-	Seconds int
-	Fit     string
-	Zoom    bool
+	Photos          []Photo
+	Seconds         int
+	SecondsPerPhoto int
+	Fit             string
+	Zoom            bool
 }
 
 // slideCSS lays out #slides: each step is a .slide of one or two .frames
@@ -30,7 +29,7 @@ const slideCSS = `
 #slides img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #slides[data-fit=blur] .photo{object-fit:contain}
 #slides .bg{filter:blur(40px) brightness(.75);transform:scale(1.2)}
-#slides[data-zoom] .photo{animation:drift var(--s,30s) linear both;will-change:transform;backface-visibility:hidden}
+#slides[data-zoom] .photo{animation:drift var(--drift-duration) linear both;will-change:transform;backface-visibility:hidden}
 #slides .caption{position:absolute;left:1rem;bottom:1rem;font-size:1.25rem;padding:.5rem 1rem;border-radius:16px;background:rgba(20,20,20,.45);border:1px solid rgba(255,255,255,.18)}
 @keyframes fade{from{opacity:0}}
 @keyframes drift{to{transform:scale(1.1) translate(var(--x,0),var(--y,0))}}
@@ -56,7 +55,7 @@ templ Screensaver(p TodayPage, s Slides, nightSeconds int) {
 			@templ.Raw("<style>" + slideCSS + "</style>")
 		</head>
 		<body style="margin:0;background:#000;color:#ddd;font-family:system-ui,sans-serif">
-			<div id="slides" data-fit={ s.Fit } data-zoom?={ s.Zoom }>
+			<div id="slides" style={ templ.SafeCSS("--drift-duration:" + strconv.Itoa(s.SecondsPerPhoto) + "s") } data-fit={ s.Fit } data-zoom?={ s.Zoom }>
 				<div class="slide" style="animation:none">
 					for _, ph := range s.Photos {
 						<div class="frame">
@@ -110,15 +109,16 @@ templ Screensaver(p TodayPage, s Slides, nightSeconds int) {
 			(() => {
 				const box = document.getElementById("slides"), blur = box.dataset.fit === "blur";
 				const portrait = matchMedia("(orientation: portrait)");
-				const drift = (f, seconds) => { // a random direction per photo
-					f.style.setProperty("--s", seconds + "s");
+				// The Household's full interval sets the pace. A page opened
+				// late in a step still moves to the next photo on time.
+				const drift = f => { // a random direction per photo
 					f.style.setProperty("--x", (Math.random() * 8 - 4).toFixed(1) + "%");
 					f.style.setProperty("--y", (Math.random() * 8 - 4).toFixed(1) + "%");
 				};
 				const srcs = el => [...el.querySelectorAll(".photo")].map(i => i.getAttribute("src")).join(" ");
 				// show fades in step's photos over the current ones once they have
 				// loaded, so no partly drawn photo shows; a broken one is left out.
-				const show = async (photos, seconds) => {
+				const show = async photos => {
 					const cur = box.lastElementChild;
 					if (srcs(cur) === photos.map(p => p.src).join(" ")) return;
 					const slide = document.createElement("div");
@@ -126,7 +126,7 @@ templ Screensaver(p TodayPage, s Slides, nightSeconds int) {
 					const frames = photos.map(p => {
 						const f = document.createElement("div");
 						f.className = "frame";
-						drift(f, seconds);
+						drift(f);
 						if (blur) {
 							const bg = new Image();
 							bg.className = "bg";
@@ -152,7 +152,7 @@ templ Screensaver(p TodayPage, s Slides, nightSeconds int) {
 					box.append(slide);
 					setTimeout(() => { while (box.firstElementChild !== slide) box.firstElementChild.remove(); }, 1100); // after the fade
 				};
-				for (const f of box.querySelectorAll(".frame")) drift(f, Number(document.currentScript.dataset.photoSeconds) || 30);
+				for (const f of box.querySelectorAll(".frame")) drift(f);
 				let timer;
 				const next = async () => {
 					clearTimeout(timer);
@@ -160,7 +160,7 @@ templ Screensaver(p TodayPage, s Slides, nightSeconds int) {
 					try {
 						const p = await (await fetch("/screensaver/photo" + (portrait.matches ? "?portrait=1" : ""), { headers: { "X-Background": "1" } })).json();
 						due = Date.now() + (p.seconds || 60) * 1000; // the step's end, however long its photos take to load
-						await show(p.photos || [], p.seconds);
+						await show(p.photos || []);
 					} catch {}
 					timer = setTimeout(next, Math.max(0, due - Date.now()));
 				};
@@ -300,10 +300,11 @@ templ motionWake() {
 // its status in This device's #wake-lock, and, with idleSeconds > 0, opens the
 // screensaver after that long with no touch, pointer or key input. In the
 // Display app (window.gocasaDisplay) the app keeps the screen on instead, but the page still goes
-// to the screensaver when idle: the app has no idle timer of its own.
+// to the screensaver when idle. A Member display stays on its Member page.
 templ wallDisplay(idleSeconds int) {
 	<script data-idle-seconds={ strconv.Itoa(idleSeconds) }>
 	(() => {
+		if (window.gocasaDisplay && document.querySelector("[data-member-page]")) return;
 		const idle = Number(document.currentScript.dataset.idleSeconds);
 		const status = s => { const el = document.getElementById("wake-lock"); if (el) el.textContent = s; };
 		let lock;

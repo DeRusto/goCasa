@@ -21,19 +21,22 @@ import (
 // fakeImmich is an Immich v3 server's albums, people, metadata search and
 // thumbnails, kept in memory. Each asset's preview bytes are "img:<id>".
 type fakeImmich struct {
-	mu       sync.Mutex
-	version  [3]int
-	albums   [][2]string               // id, name
-	people   [][2]string               // id, name
-	assets   map[string][]string       // album or person id → asset ids
-	meta     map[string]map[string]any // asset id → extra fields it's listed with
-	memories []string                  // today's Memories' asset ids
-	noMemory bool                      // the key lacks memory.read
-	pageSize int
-	down     bool
-	searches []map[string]any // each search body
-	thumbs   map[string]int   // asset id → preview fetches
-	keys     []string         // each request's x-api-key
+	mu        sync.Mutex
+	version   [3]int
+	checks    int                       // server version requests during Connect
+	albums    [][2]string               // id, name
+	people    [][2]string               // id, name
+	assets    map[string][]string       // album or person id → asset ids
+	meta      map[string]map[string]any // asset id → extra fields it's listed with
+	memories  []string                  // today's Memories' asset ids
+	noMemory  bool                      // the key lacks memory.read
+	badMemory bool                      // memories answer 400, as for a request Immich can't validate
+	memoryFor []string                  // each memories request's for=
+	pageSize  int
+	down      bool
+	searches  []map[string]any // each search body
+	thumbs    map[string]int   // asset id → preview fetches
+	keys      []string         // each request's x-api-key
 	*httptest.Server
 }
 
@@ -62,6 +65,8 @@ func (f *fakeImmich) setMeta(id string, m map[string]any) {
 
 func (f *fakeImmich) fetches(id string) int { f.mu.Lock(); defer f.mu.Unlock(); return f.thumbs[id] }
 
+func (f *fakeImmich) connectChecks() int { f.mu.Lock(); defer f.mu.Unlock(); return f.checks }
+
 func (f *fakeImmich) lastSearch() map[string]any {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -80,6 +85,7 @@ func (f *fakeImmich) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	reply := func(v any) { json.NewEncoder(w).Encode(v) }
 	if r.URL.Path == "/api/server/version" {
+		f.checks++
 		reply(map[string]int{"major": f.version[0], "minor": f.version[1], "patch": f.version[2]})
 		return
 	}
@@ -101,8 +107,10 @@ func (f *fakeImmich) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		if _, err := time.Parse(time.RFC3339, r.URL.Query().Get("for")); err != nil {
-			http.Error(w, "want for=<date>", http.StatusBadRequest)
+		day := r.URL.Query().Get("for")
+		f.memoryFor = append(f.memoryFor, day)
+		if _, err := time.Parse(time.DateOnly, day); err != nil || f.badMemory { // v3.2+ validate for= as z.iso.date()
+			http.Error(w, `{"statusCode":400,"message":"Validation failed"}`, http.StatusBadRequest)
 			return
 		}
 		items := []any{}
@@ -342,8 +350,12 @@ func TestEachPhotoShowsForSecondsPerPhotoWithoutRepeats(t *testing.T) {
 	}
 	first := photo(t, wall)
 	h.Clock.Advance(59 * time.Second)
-	if _, page := wall.Get(t, "/screensaver"); !strings.Contains(page, first+`"`) || !strings.Contains(page, `data-photo-seconds="1"`) {
+	_, page := wall.Get(t, "/screensaver")
+	if !strings.Contains(page, first+`"`) || !strings.Contains(page, `data-photo-seconds="1"`) {
 		t.Fatalf("photo changed before 60 s or reloads at the wrong time: %q", page)
+	}
+	if !strings.Contains(page, `style="--drift-duration:60s;"`) {
+		t.Error("a photo with one second left should drift at the full 60-second interval's pace")
 	}
 	h.Clock.Advance(time.Second)
 	second := photo(t, wall)
@@ -585,6 +597,37 @@ func TestImmichNeedsMemoryReadToConnect(t *testing.T) {
 	setup(t, h)
 	if code, page := h.Post(t, "/settings/immich", url.Values{"url": {f.URL}, "key": {immichKey}}); code != http.StatusBadRequest || !strings.Contains(page, "memory.read") {
 		t.Errorf("a key without memory.read = %d %q", code, page)
+	}
+}
+
+func TestImmichMemoriesAskForTheHouseholdsLocalDate(t *testing.T) {
+	t.Parallel()
+	h, f := immichHousehold(t)
+	post(t, h, "/settings/household", url.Values{"default_view": {"today"}, "week_start": {"0"}, "clock_24h": {"on"}, "timezone": {"America/Los_Angeles"}})
+	h.Clock.Set(time.Date(2026, 3, 16, 3, 0, 0, 0, time.UTC)) // 20:00 on the 15th in Los Angeles
+	post(t, h, "/settings/immich/picks", url.Values{"memories": {"on"}})
+	f.mu.Lock()
+	got := slices.Clone(f.memoryFor)
+	f.mu.Unlock()
+	if len(got) == 0 || got[len(got)-1] != "2026-03-15" {
+		t.Errorf("memories for= %q, want the household's 2026-03-15", got)
+	}
+}
+
+func TestImmichConnectsWhenMemoriesAreRejectedForAnotherReason(t *testing.T) {
+	t.Parallel()
+	f := newImmich(t)
+	f.albums = [][2]string{{"alb-summer", "Summer"}}
+	f.badMemory = true
+	h := apptest.New(t)
+	setup(t, h)
+	if code, page := h.Post(t, "/settings/immich", url.Values{"url": {f.URL}, "key": {immichKey}}); code != http.StatusOK || !strings.Contains(page, "Summer") || strings.Contains(page, "didn't take that API key") {
+		t.Fatalf("connect with memories answering 400 = %d %q", code, page)
+	}
+	post(t, h, "/settings/immich/picks", url.Values{"memories": {"on"}, "album:alb-summer": {"show"}})
+	_, page := h.Get(t, "/settings")
+	if strings.Contains(page, "memory.read") || !strings.Contains(page, "read them (Immich answered 400 Bad Request)") {
+		t.Errorf("Settings doesn't say why Memories couldn't be read: %q", page)
 	}
 }
 

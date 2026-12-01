@@ -113,7 +113,7 @@ func (a *App) googleCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	g, err := a.googleExchange(r.Context(), r.FormValue("code"))
 	if err != nil {
-		a.Log.Warn("google connect failed", "err", err)
+		a.Log.Warn("google connect failed", "component", "google", "error", logError(err))
 		a.settingsPage(w, r, http.StatusBadGateway, "Couldn't finish connecting to Google: "+err.Error())
 		return
 	}
@@ -133,13 +133,13 @@ func (a *App) googleCallback(w http.ResponseWriter, r *http.Request) {
 		qerr := a.DB.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM integrations WHERE type = ? AND account_sub = ?)", googleType, g.sub).Scan(&known)
 		if qerr == nil && !known {
 			if rerr := a.revokeGoogle(ctx, g.refresh); rerr != nil {
-				a.Log.Warn("revoking an unused google token failed", "err", rerr)
+				a.Log.Warn("revoking an unused google token failed", "component", "google", "error", logError(rerr))
 			}
 		}
 	}
 	switch {
 	case gerr != nil:
-		a.Log.Warn("google connect failed", "err", gerr)
+		a.Log.Warn("google connect failed", "component", "google", "error", logError(gerr))
 		a.settingsPage(w, r, http.StatusBadGateway, "Couldn't finish connecting to Google: "+gerr.Error())
 	case err != nil:
 		a.serverError(w, r, err)
@@ -223,7 +223,7 @@ func (a *App) googleExchange(ctx context.Context, code string) (googleGrant, err
 	case err != nil:
 		return googleGrant{}, err
 	case status != http.StatusOK:
-		return googleGrant{}, fmt.Errorf("Google refused the sign-in (%d %s)", status, body.Error)
+		return googleGrant{}, upstreamStatus{status, fmt.Errorf("Google refused the sign-in (%d %s)", status, body.Error)}
 	case body.RefreshToken == "" || body.AccessToken == "":
 		return googleGrant{}, errors.New("Google sent no refresh token")
 	}
@@ -271,7 +271,7 @@ func (a *App) googleCalendars(ctx context.Context, access string) ([]googleCalen
 		err = json.NewDecoder(http.MaxBytesReader(nil, res.Body, 1<<20)).Decode(&body)
 		res.Body.Close()
 		if res.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("Google wouldn't list its calendars (%s)", res.Status)
+			return nil, upstreamStatus{res.StatusCode, fmt.Errorf("Google wouldn't list its calendars (%s)", res.Status)}
 		}
 		if err != nil {
 			return nil, fmt.Errorf("Google's calendar list: %w", err)
@@ -287,7 +287,7 @@ func (a *App) googleCalendars(ctx context.Context, access string) ([]googleCalen
 func (a *App) revokeGoogle(ctx context.Context, token string) error {
 	status, err := a.googlePost(ctx, "/revoke", url.Values{"token": {token}}, nil)
 	if err == nil && status != http.StatusOK && status != http.StatusBadRequest { // 400: invalid_token
-		err = fmt.Errorf("Google answered %d", status)
+		err = upstreamStatus{status, fmt.Errorf("Google answered %d", status)}
 	}
 	return err
 }
@@ -336,9 +336,10 @@ func (a *App) disconnectGoogle(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.settingsChanged(r.Context(), "google_disconnected")
 	if revokeErr != nil {
 		// Still disconnected here: being stuck with an account you want gone is worse.
-		a.Log.Warn("revoking a google token failed", "integration", id, "err", revokeErr)
+		a.Log.Warn("revoking a google token failed", "component", "google", "integration_id", id, "error", logError(revokeErr))
 		a.settingsPage(w, r, http.StatusOK, "Disconnected, but Google couldn't be told. Also remove GoCasa at https://myaccount.google.com/permissions.")
 		return
 	}
@@ -362,6 +363,7 @@ func (a *App) updateGoogleCalendar(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		a.serverError(w, r, err)
 	default:
+		a.settingsChanged(r.Context(), "google_calendar")
 		http.Redirect(w, r, "/settings", http.StatusSeeOther)
 	}
 }

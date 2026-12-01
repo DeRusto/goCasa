@@ -12,6 +12,7 @@ var Weekdays = []string{"MO", "TU", "WE", "TH", "FR", "SA", "SU"}
 type Chore struct {
 	ID        int64
 	Name      string
+	Emoji     string
 	Schedule  string // daily, weekdays, weekly or monthly
 	Days      string // chosen weekdays, e.g. "MO,WE"
 	Anyone    bool   // else an Each chore
@@ -30,10 +31,21 @@ type ChoreRound struct {
 	Taps  []ChoreTap
 }
 
-// ChoreTap is a Member's avatar on a Round: done when CompletionID is set.
+// ChoreTap shows a Member's tap on a Round. A completion earns points;
+// a provisional tick counts toward Routine progress while it awaits a PIN.
 type ChoreTap struct {
 	Member       Member
 	CompletionID int64
+	Provisional  bool // only on the Member page
+}
+
+func (t ChoreTap) Ticked() bool { return t.CompletionID != 0 || t.Provisional }
+
+func choreTickPath(c Chore, next string) templ.SafeURL {
+	if c.Routine != "" && strings.HasPrefix(next, "/members/") {
+		return templ.SafeURL(next + "/routine-chores/" + id(c.ID))
+	}
+	return templ.SafeURL("/chores/" + id(c.ID) + "/complete")
 }
 
 func schedule(c Chore) string {
@@ -54,8 +66,13 @@ templ choreRounds(c Chore, next string) {
 				<span><strong>Late</strong> <span class="text-muted">({ rd.Start })</span></span>
 			}
 			for _, t := range rd.Taps {
-				if t.CompletionID == 0 {
-					<form method="post" action={ templ.SafeURL("/chores/" + id(c.ID) + "/complete") } class="contents">
+				if t.Provisional {
+					<span class="done flex items-center gap-2">
+						@avatar(t.Member)
+						✓ { t.Member.Name } pending PIN
+					</span>
+				} else if t.CompletionID == 0 {
+					<form method="post" action={ choreTickPath(c, next) } class="contents">
 						<input type="hidden" name="member_id" value={ id(t.Member.ID) }/>
 						<input type="hidden" name="round" value={ rd.Start }/>
 						<input type="hidden" name="next" value={ next }/>
@@ -81,6 +98,7 @@ templ choreRounds(c Chore, next string) {
 
 templ choreFields(c Chore, people []Member) {
 	<label>Name <input name="name" required maxlength="100" value={ c.Name }/></label>
+	<label>Emoji (optional) <input type="text" name="emoji" value={ c.Emoji }/></label>
 	<label>
 		Comes back
 		<select name="schedule">
@@ -127,6 +145,7 @@ type Points struct {
 type Reward struct {
 	ID       int64
 	Name     string
+	Emoji    string
 	Cost     int
 	Archived bool
 }
@@ -244,6 +263,7 @@ templ ChoresBoard(chores []Chore, people []Member, p Points, unlocked bool) {
 					<summary class="flex min-h-11 cursor-pointer items-center font-semibold">Add a Reward (Admin)</summary>
 					<form method="post" action="/rewards">
 						<label>Name <input name="name" required maxlength="100"/></label>
+						<label>Emoji (optional) <input type="text" name="emoji"/></label>
 						<label>Costs <input type="number" name="points" min="1" max="100000" required class="w-28"/> points</label>
 						<button class="btn-primary">Add Reward</button>
 					</form>

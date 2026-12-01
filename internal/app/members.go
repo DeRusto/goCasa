@@ -36,11 +36,13 @@ const errLastAdmin = "The Household needs at least one Admin."
 // still leaves the Household an active Admin.
 const keepsAnAdmin = "(role != 'admin' OR archived OR (SELECT count(*) FROM members WHERE role = 'admin' AND NOT archived) > 1)"
 
-// memberForm is a validated Member form: name, colour, role and an optional
-// PIN (bcrypt hash, nil when the PIN field was blank).
+// memberForm is a validated Member form: name, colour, role, page style
+// (nil when not sent, as on a pet's form) and an optional PIN (bcrypt hash,
+// nil when the PIN field was blank).
 type memberForm struct {
 	name, color, role string
 	pet               bool
+	style             *string
 	pinHash           []byte
 }
 
@@ -51,6 +53,10 @@ func parseMemberForm(r *http.Request) (memberForm, string) {
 		role:  r.PostFormValue("role"),
 		pet:   r.PostFormValue("pet") != "",
 	}
+	if r.PostForm.Has("style") {
+		style := r.PostFormValue("style")
+		f.style = &style
+	}
 	pin := r.PostFormValue("pin")
 	switch {
 	case f.name == "" || len([]rune(f.name)) > 50:
@@ -59,6 +65,8 @@ func parseMemberForm(r *http.Request) (memberForm, string) {
 		return f, "Pick a colour."
 	case f.role != "admin" && f.role != "member":
 		return f, "Pick a role."
+	case f.style != nil && *f.style != "standard" && *f.style != "kid":
+		return f, "Pick Standard or Kid style."
 	case f.pet && f.role == "admin":
 		return f, "A pet can't be an Admin."
 	case pin != "" && f.role != "admin":
@@ -77,7 +85,7 @@ func parseMemberForm(r *http.Request) (memberForm, string) {
 }
 
 func (a *App) members(r *http.Request, adminsOnly bool) ([]web.Member, error) {
-	q := "SELECT id, name, color, role, archived, avatar IS NOT NULL, pet FROM members"
+	q := "SELECT id, name, color, role, archived, avatar IS NOT NULL, pet, style FROM members"
 	if adminsOnly {
 		q += " WHERE role = 'admin' AND NOT archived"
 	}
@@ -89,7 +97,7 @@ func (a *App) members(r *http.Request, adminsOnly bool) ([]web.Member, error) {
 	var ms []web.Member
 	for rows.Next() {
 		var m web.Member
-		if err := rows.Scan(&m.ID, &m.Name, &m.Color, &m.Role, &m.Archived, &m.HasAvatar, &m.Pet); err != nil {
+		if err := rows.Scan(&m.ID, &m.Name, &m.Color, &m.Role, &m.Archived, &m.HasAvatar, &m.Pet, &m.Style); err != nil {
 			return nil, err
 		}
 		ms = append(ms, m)
@@ -100,31 +108,32 @@ func (a *App) members(r *http.Request, adminsOnly bool) ([]web.Member, error) {
 func (a *App) render(w http.ResponseWriter, r *http.Request, status int, c templ.Component) {
 	pill, err := a.weatherPill(r.Context())
 	if err != nil {
-		a.Log.Error("reading cached weather", "err", err) // the page still renders, without its pill
+		a.Log.Error("reading cached weather", "component", "weather", "error", logError(err)) // the page still renders, without its pill
 	}
 	d := deviceOf(r)
 	if d.WallDisplay {
 		if h, err := a.household(r.Context()); err == nil {
 			d.IdleSeconds = h.IdleSeconds
 		} else {
-			a.Log.Error("reading household settings", "err", err) // the page falls back to the default idle time
+			a.Log.Error("reading household settings", "component", "settings", "error", logError(err)) // the page falls back to the default idle time
 		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := c.Render(web.WithDevice(web.WithWeatherPill(r.Context(), pill), d), w); err != nil {
-		a.Log.Error("render failed", "path", r.URL.Path, "err", err)
+		a.Log.Error("render failed", "component", "http", "path", r.URL.EscapedPath(), "error", logError(err))
 	}
 }
 
 func (a *App) serverError(w http.ResponseWriter, r *http.Request, err error) {
-	a.Log.Error("request failed", "path", r.URL.Path, "err", err)
+	a.Log.Error("request failed", "component", "http", "path", r.URL.EscapedPath(), "error", logError(err))
 	http.Error(w, "something went wrong", http.StatusInternalServerError)
 }
 
 // settingsPage shows first-run setup when there are no Members, the PIN pad
 // when this device is locked, and Settings otherwise.
 func (a *App) settingsPage(w http.ResponseWriter, r *http.Request, status int, errMsg string) {
+	w.Header().Set("Cache-Control", "no-store")
 	if unlockedAdmin(r.Context()) == 0 {
 		var any bool
 		if err := a.DB.QueryRowContext(r.Context(), "SELECT EXISTS (SELECT 1 FROM members)").Scan(&any); err != nil {
@@ -135,7 +144,7 @@ func (a *App) settingsPage(w http.ResponseWriter, r *http.Request, status int, e
 			a.render(w, r, status, web.Setup(errMsg))
 			return
 		}
-		http.Redirect(w, r, "/lock", http.StatusSeeOther)
+		toLock(w, r)
 		return
 	}
 	ms, err := a.members(r, false)
@@ -169,6 +178,7 @@ func (a *App) saveLocks(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.settingsChanged(r.Context(), "locks")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
@@ -191,7 +201,11 @@ func (a *App) requireLock(lock web.Lock, h http.HandlerFunc) http.HandlerFunc {
 }
 
 func (a *App) getSettings(w http.ResponseWriter, r *http.Request) {
-	a.settingsPage(w, r, http.StatusOK, "")
+	var msg string
+	if r.URL.Query().Get("retry") == "immich" {
+		msg = immichConnectInterrupted
+	}
+	a.settingsPage(w, r, http.StatusOK, msg)
 }
 
 // requireUnlock wraps a Settings action: a locked device goes to the PIN pad.
@@ -215,11 +229,19 @@ func toLock(w http.ResponseWriter, r *http.Request) {
 			next = u.RequestURI()
 		}
 	}
-	to := "/lock"
+	redirectToLock(w, r, next)
+}
+
+func redirectToLock(w http.ResponseWriter, r *http.Request, next string) {
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, lockURL(next), http.StatusSeeOther)
+}
+
+func lockURL(next string) string {
 	if next = safeNext(next); next != "" {
-		to += "?next=" + url.QueryEscape(next)
+		return "/lock?next=" + url.QueryEscape(next)
 	}
-	http.Redirect(w, r, to, http.StatusSeeOther)
+	return "/lock"
 }
 
 // safeNext is next if it is a path on this site, else "": no open redirect.
@@ -259,12 +281,14 @@ func (a *App) postSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	id, _ := res.LastInsertId()
 	a.setUnlock(w, id)
+	a.Log.InfoContext(r.Context(), "device unlocked", "component", "auth", "admin_id", id)
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
 func (a *App) getLock(w http.ResponseWriter, r *http.Request) { a.lockPage(w, r, http.StatusOK, "") }
 
 func (a *App) lockPage(w http.ResponseWriter, r *http.Request, status int, errMsg string) {
+	w.Header().Set("Cache-Control", "no-store")
 	admins, err := a.members(r, true)
 	if err != nil {
 		a.serverError(w, r, err)
@@ -274,7 +298,12 @@ func (a *App) lockPage(w http.ResponseWriter, r *http.Request, status int, errMs
 		http.Redirect(w, r, "/settings", http.StatusSeeOther) // first run
 		return
 	}
-	a.render(w, r, status, web.PINPad(admins, errMsg, safeNext(r.FormValue("next"))))
+	next := safeNext(r.FormValue("next"))
+	var notice string
+	if next == immichConnectRetry {
+		notice = immichConnectInterrupted
+	}
+	a.render(w, r, status, web.PINPad(admins, errMsg, next, notice))
 }
 
 func (a *App) postLock(w http.ResponseWriter, r *http.Request) {
@@ -289,14 +318,31 @@ func (a *App) postLock(w http.ResponseWriter, r *http.Request) {
 		a.lockPage(w, r, http.StatusTooManyRequests, errPINBlocked)
 	case pinYes:
 		a.setUnlock(w, id)
-		http.Redirect(w, r, cmp.Or(safeNext(r.PostFormValue("next")), "/settings"), http.StatusSeeOther)
+		a.Log.InfoContext(r.Context(), "device unlocked", "component", "auth", "admin_id", id)
+		w.Header().Set("Cache-Control", "no-store")
+		next := cmp.Or(safeNext(r.PostFormValue("next")), "/settings")
+		http.Redirect(w, r, "/lock/continue?next="+url.QueryEscape(next), http.StatusSeeOther)
 	default:
 		a.lockPage(w, r, http.StatusUnauthorized, "That PIN didn't match. Try again.")
 	}
 }
 
+// continueUnlock confirms the browser returned the session cookie before
+// redirecting to a page that could otherwise send it straight back to the PIN.
+func (a *App) continueUnlock(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	next := safeNext(r.URL.Query().Get("next"))
+	if unlockedAdmin(r.Context()) == 0 {
+		retry, _ := url.Parse(lockURL(next))
+		address := a.Config.BaseURL.ResolveReference(retry)
+		a.render(w, r, http.StatusForbidden, web.UnlockUnavailable(address.String()))
+		return
+	}
+	http.Redirect(w, r, cmp.Or(next, "/settings"), http.StatusSeeOther)
+}
+
 func (a *App) postLockNow(w http.ResponseWriter, r *http.Request) {
-	a.clearUnlock(w)
+	a.clearUnlock(w, r, "manual")
 	http.Redirect(w, r, "/lock", http.StatusSeeOther)
 }
 
@@ -309,11 +355,12 @@ func (a *App) createMember(w http.ResponseWriter, r *http.Request) {
 		a.settingsPage(w, r, http.StatusBadRequest, msg)
 		return
 	}
-	if _, err := a.exec(r.Context(), web.KindMember, "INSERT INTO members (name, color, role, pin_hash, created_at, pet) VALUES (?, ?, ?, ?, ?, ?)",
-		f.name, f.color, f.role, f.pinHash, a.Now().Unix(), f.pet); err != nil {
+	if _, err := a.exec(r.Context(), web.KindMember, "INSERT INTO members (name, color, role, pin_hash, created_at, pet, style) VALUES (?, ?, ?, ?, ?, ?, coalesce(?, 'standard'))",
+		f.name, f.color, f.role, f.pinHash, a.Now().Unix(), f.pet, f.style); err != nil {
 		a.serverError(w, r, err)
 		return
 	}
+	a.settingsChanged(r.Context(), "member_created")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
@@ -338,7 +385,7 @@ func (a *App) updateMember(w http.ResponseWriter, r *http.Request) {
 	}
 	// One guarded statement, so another device's change between the read above
 	// and this write can't demote the last Admin or leave an Admin without a PIN.
-	res, err := a.exec(r.Context(), web.KindMember, `UPDATE members SET name = ?1, color = ?2, role = ?3, pet = ?6,
+	res, err := a.exec(r.Context(), web.KindMember, `UPDATE members SET name = ?1, color = ?2, role = ?3, pet = ?6, style = coalesce(?7, style),
 			pin_hash = CASE WHEN ?3 = 'admin' THEN coalesce(?4, pin_hash) END,
 			-- A new PIN clears a wrong-PIN block: this is how an Admin resets another's.
 			pin_failures = CASE WHEN ?4 IS NULL THEN pin_failures ELSE 0 END,
@@ -347,7 +394,7 @@ func (a *App) updateMember(w http.ResponseWriter, r *http.Request) {
 			AND (?3 = 'admin' OR `+keepsAnAdmin+`)
 			AND (?3 != 'admin' OR ?4 IS NOT NULL OR pin_hash IS NOT NULL)
 			AND (NOT ?6 OR NOT EXISTS (SELECT 1 FROM chore_assignees WHERE member_id = ?5))`,
-		f.name, f.color, f.role, f.pinHash, id, f.pet)
+		f.name, f.color, f.role, f.pinHash, id, f.pet, f.style)
 	if err != nil {
 		a.serverError(w, r, err)
 		return
@@ -370,6 +417,7 @@ func (a *App) updateMember(w http.ResponseWriter, r *http.Request) {
 		a.settingsPage(w, r, http.StatusConflict, msg)
 		return
 	}
+	a.settingsChanged(r.Context(), "member_updated")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
@@ -383,7 +431,7 @@ func (a *App) deleteMember(w http.ResponseWriter, r *http.Request) {
 		a.settingsPage(w, r, http.StatusConflict, "They have history, so they can't be deleted. Archive them instead.")
 		return
 	}
-	a.guardedMemberChange(w, r, id, res, err)
+	a.guardedMemberChange(w, r, id, res, err, "member_deleted")
 }
 
 // setArchived archives (hides, keeping their history) or restores a Member.
@@ -391,13 +439,13 @@ func (a *App) setArchived(archived bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		res, err := a.exec(r.Context(), web.KindMember, "UPDATE members SET archived = ? WHERE id = ? AND (NOT ? OR "+keepsAnAdmin+")", archived, id, archived)
-		a.guardedMemberChange(w, r, id, res, err)
+		a.guardedMemberChange(w, r, id, res, err, "member_archive_status")
 	}
 }
 
 // guardedMemberChange finishes a change to Member id that keepsAnAdmin guarded:
 // no row changed means no such Member, or the last active Admin.
-func (a *App) guardedMemberChange(w http.ResponseWriter, r *http.Request, id int64, res sql.Result, err error) {
+func (a *App) guardedMemberChange(w http.ResponseWriter, r *http.Request, id int64, res sql.Result, err error, kind string) {
 	if err != nil {
 		a.serverError(w, r, err)
 		return
@@ -415,6 +463,7 @@ func (a *App) guardedMemberChange(w http.ResponseWriter, r *http.Request, id int
 		a.settingsPage(w, r, http.StatusConflict, errLastAdmin)
 		return
 	}
+	a.settingsChanged(r.Context(), kind)
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 

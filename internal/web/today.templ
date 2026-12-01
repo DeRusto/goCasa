@@ -10,6 +10,7 @@ type TodayPage struct {
 	Now        time.Time // in the household's timezone
 	Clock      string    // Now's time, 12- or 24-hour as the Household has it
 	Clock24    bool
+	NoAmPm     bool           // a 12-hour clock without am/pm, as Kid style shows it
 	MidnightIn int            // seconds to the household's next midnight, when the day turns
 	Weather    *WeatherHeader // nil: no cached weather
 	Days       [2]CalendarDay // today and tomorrow
@@ -118,17 +119,32 @@ templ choreRow(c Chore, next string) {
 
 // clock is the household's time, ticked by ticker in the browser.
 templ clock(p TodayPage) {
-	<time id="clock" data-tz={ p.Now.Location().String() } data-offset={ p.Now.Format("-07:00") } data-h24={ strconv.FormatBool(p.Clock24) } data-midnight-in={ strconv.Itoa(p.MidnightIn) }>{ p.Clock }</time>
+	<time id="clock" data-tz={ p.Now.Location().String() } data-offset={ p.Now.Format("-07:00") } data-h24={ strconv.FormatBool(p.Clock24) } data-ampm={ strconv.FormatBool(!p.NoAmPm) } data-midnight-in={ strconv.Itoa(p.MidnightIn) }>{ p.Clock }</time>
 }
 
 // ticker runs a page's day in the browser, with no request: it ticks #clock
 // each second, greys each event once its data-end has passed, and when #clock's
-// data-midnight-in seconds are up dispatches refresh-live, so the page refetches
-// and turns the day. A refetched #clock is a new element and starts its own count.
+// data-midnight-in seconds are up, or a Member page's data-routine-in, dispatches
+// refresh-live, so the page refetches and turns the day or the Routine. A
+// refetched element is a new one and starts its own count.
 templ ticker() {
 	<script>
 	(() => {
-		let seen, due;
+		// countdown is due once el's data-<key> seconds have passed since it first appeared.
+		const countdown = key => {
+			let seen, due;
+			return (el, now) => {
+				if (el !== seen) {
+					seen = el;
+					due = el && Number(el.dataset[key]) > 0 ? now + Number(el.dataset[key]) * 1000 : 0;
+				} else if (due && now >= due) {
+					due = 0;
+					return true;
+				}
+				return false;
+			};
+		};
+		const midnight = countdown("midnightIn"), routine = countdown("routineIn");
 		setInterval(() => {
 			const clock = document.getElementById("clock");
 			if (!clock) return;
@@ -143,14 +159,10 @@ templ ticker() {
 			}
 			// en-US with plain spaces matches the server's clockLayout (15:04 or 3:04 PM).
 			clock.textContent = at.toLocaleTimeString("en-US", opts).replace(/\s/g, " ");
+			if (clock.dataset.ampm === "false") clock.textContent = clock.textContent.replace(/ [AP]M$/, "");
 			const now = Date.now();
-			if (clock !== seen) {
-				seen = clock;
-				due = Number(clock.dataset.midnightIn) > 0 ? now + Number(clock.dataset.midnightIn) * 1000 : 0;
-			} else if (due && now >= due) {
-				due = 0;
-				document.dispatchEvent(new Event("refresh-live"));
-			}
+			const dayTurned = midnight(clock, now), routineTurned = routine(document.querySelector("[data-routine-in]"), now);
+			if (dayTurned || routineTurned) document.dispatchEvent(new Event("refresh-live"));
 			for (const li of document.querySelectorAll("[data-end]")) {
 				if (Number(li.dataset.end) <= now) {
 					li.classList.add("past");

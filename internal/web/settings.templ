@@ -13,7 +13,8 @@ type Member struct {
 	Role      string // "admin" or "member"
 	Archived  bool
 	HasAvatar bool // else initials on colour
-	Pet       bool // can't be an Admin or do Chores
+	Pet       bool   // can't be an Admin or do Chores
+	Style     string // their Member page's: "standard" or "kid"
 }
 
 // Feed is an iCal feed as Settings shows it.
@@ -106,14 +107,40 @@ templ Setup(errMsg string) {
 }
 
 // PINPad is the Admin PIN pad: pick your avatar, enter your PIN.
-templ PINPad(admins []Member, errMsg, next string) {
-	@layout("Unlock Settings") {
+templ PINPad(admins []Member, errMsg, next, notice string) {
+	@pinPad(admins, errMsg, next, notice, "/lock", "Unlock Settings", "Unlock", "", "")
+}
+
+templ RoutinePINPad(admins []Member, errMsg, action, cancel, ticks string) {
+	@pinPad(admins, errMsg, "", "", action, "Confirm Routine", "Confirm", cancel, ticks)
+}
+
+templ UnlockUnavailable(address string) {
+	@layout("Couldn’t stay unlocked") {
 		<main class="items-center">
-			<form method="post" action="/lock" class="form-card max-w-md">
+			<section class="form-card max-w-md">
+				<h1>Couldn’t stay unlocked</h1>
+				<p>GoCasa needs a session cookie to stay unlocked. Allow cookies for GoCasa and use its configured address.</p>
+				<a href={ templ.SafeURL(address) }>Open GoCasa at its configured address</a>
+			</section>
+		</main>
+	}
+}
+
+templ pinPad(admins []Member, errMsg, next, notice, action, title, submit, cancel, ticks string) {
+	@layout(title) {
+		<main class="items-center">
+			<form method="post" action={ templ.SafeURL(action) } class="form-card max-w-md">
 				<h1>Enter your PIN</h1>
 				@formError(errMsg)
+				if notice != "" {
+					<p>{ notice }</p>
+				}
 				if next != "" {
 					<input type="hidden" name="next" value={ next }/>
+				}
+				if ticks != "" {
+					<input type="hidden" name="ticks" value={ ticks }/>
 				}
 				<fieldset class="border-0 p-0">
 					<legend>Who are you?</legend>
@@ -126,7 +153,10 @@ templ PINPad(admins []Member, errMsg, next string) {
 					}
 				</fieldset>
 				@pinInput("PIN")
-				<button class="btn-primary">Unlock</button>
+				<button class="btn-primary">{ submit }</button>
+				if cancel != "" {
+					<a href={ templ.SafeURL(cancel) }>Cancel</a>
+				}
 			</form>
 		</main>
 	}
@@ -147,6 +177,16 @@ templ memberFields(m Member) {
 		</select>
 	</label>
 	<label><input type="checkbox" name="pet" checked?={ m.Pet }/> Pet</label>
+	if !m.Pet {
+		// Pets have no Member page; ticking Pet hides the choice before saving.
+		<label class="[form:has([name=pet]:checked)_&]:hidden">
+			Member page
+			<select name="style">
+				<option value="standard" selected?={ m.Style != "kid" }>Standard style</option>
+				<option value="kid" selected?={ m.Style == "kid" }>Kid style</option>
+			</select>
+		</label>
+	}
 }
 
 // Settings is the unlocked Settings page; sections are the Integrations' own, in order.

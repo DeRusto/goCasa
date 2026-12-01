@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ const DefaultAddr = ":8080"
 const DefaultMDNSName = "GoCasa"
 
 type Config struct {
+	LogLevel      slog.Level
 	Addr          string
 	BaseURL       *url.URL
 	DataDir       string
@@ -54,6 +56,18 @@ func Load(getenv func(string) string) (Config, error) {
 		c.MDNSName = DefaultMDNSName
 	}
 	var errs []error
+	switch getenv("LOG_LEVEL") {
+	case "", "info":
+		c.LogLevel = slog.LevelInfo
+	case "debug":
+		c.LogLevel = slog.LevelDebug
+	case "warn":
+		c.LogLevel = slog.LevelWarn
+	case "error":
+		c.LogLevel = slog.LevelError
+	default:
+		errs = append(errs, errors.New("LOG_LEVEL must be debug, info, warn, or error"))
+	}
 
 	if raw := getenv("MDNS"); raw != "" {
 		if on, err := strconv.ParseBool(raw); err != nil {
@@ -70,7 +84,7 @@ func Load(getenv func(string) string) (Config, error) {
 	if raw := getenv("BASE_URL"); raw == "" {
 		errs = append(errs, errors.New("BASE_URL is required, e.g. https://casa.example.com"))
 	} else if u, err := url.Parse(strings.TrimSuffix(raw, "/")); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
-		errs = append(errs, fmt.Errorf("BASE_URL %q must be an absolute http(s) URL with no query or fragment", raw))
+		errs = append(errs, errors.New("BASE_URL must be an absolute http(s) URL with no query or fragment"))
 	} else {
 		c.BaseURL = u
 		if c.GoogleRedirectURI == "" {

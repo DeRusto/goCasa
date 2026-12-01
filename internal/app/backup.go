@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -14,7 +15,8 @@ const keepBackups = 14
 
 // backup writes VACUUM INTO dir/name, stamps it with now (so age checks follow
 // the injected clock), then prunes the daily backups to the newest keepBackups.
-func backup(ctx context.Context, d *sql.DB, dir, name string, now time.Time) error {
+func backup(ctx context.Context, log *slog.Logger, d *sql.DB, dir, name, kind string, now time.Time) error {
+	started := time.Now()
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return err
 	}
@@ -31,14 +33,22 @@ func backup(ctx context.Context, d *sql.DB, dir, name string, now time.Time) err
 	if err := os.Rename(tmp, dst); err != nil {
 		return err
 	}
+	log.InfoContext(ctx, "database backup taken", "component", "backup", "kind", kind, "backup_file", name,
+		"files_written", 1, "duration_ms", time.Since(started).Milliseconds())
+	started = time.Now()
 	daily, err := dailyBackups(dir)
 	if err != nil {
 		return err
 	}
-	for _, f := range daily[:max(0, len(daily)-keepBackups)] {
+	old := daily[:max(0, len(daily)-keepBackups)]
+	for _, f := range old {
 		if err := os.Remove(f); err != nil {
 			return err
 		}
+	}
+	if len(old) > 0 {
+		log.InfoContext(ctx, "old database backups pruned", "component", "backup", "files_pruned", len(old),
+			"duration_ms", time.Since(started).Milliseconds())
 	}
 	return nil
 }
@@ -56,7 +66,7 @@ func backupDir(dataDir string) string { return filepath.Join(dataDir, "backups")
 func backupDay(t time.Time, loc *time.Location) string { return "app-" + t.In(loc).Format("20060102") }
 
 func (a *App) dailyBackup(ctx context.Context, now time.Time) error {
-	return backup(ctx, a.DB, backupDir(a.Config.DataDir), backupDay(now, a.Config.Location)+".db", now)
+	return backup(ctx, a.Log, a.DB, backupDir(a.Config.DataDir), backupDay(now, a.Config.Location)+".db", "daily", now)
 }
 
 // startBackups takes a backup now if the newest daily is over 24h old (or

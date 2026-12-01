@@ -42,14 +42,13 @@ func (a *App) folderCopy(rel string) string {
 
 // folderScanDue says the hourly rescan is due.
 func (a *App) folderScanDue(now time.Time) bool {
-	a.folderMu.Lock()
-	defer a.folderMu.Unlock()
 	return a.folderScanned.IsZero() || now.Sub(a.folderScanned) >= folderRescan
 }
 
 // scanFolder lists the folder's JPEG, PNG and WebP images, subfolders
 // included, as the folder's rotation list. A missing folder lists nothing.
 func (a *App) scanFolder(ctx context.Context, now time.Time) error {
+	started := time.Now()
 	type known struct {
 		taken int64
 		w, h  int
@@ -86,7 +85,7 @@ func (a *App) scanFolder(ctx context.Context, now time.Time) error {
 			if p == a.folderDir() {
 				return err
 			}
-			a.Log.Warn("fallback folder: skipping unreadable entry", "path", p, "err", err)
+			a.Log.Warn("fallback folder: skipping unreadable entry", "component", "fallback_folder", "path", p, "error", logError(err))
 			if d != nil && d.IsDir() {
 				return fs.SkipDir
 			}
@@ -133,9 +132,8 @@ func (a *App) scanFolder(ctx context.Context, now time.Time) error {
 			}
 		}
 	}
-	a.folderMu.Lock()
 	a.folderScanned = now
-	a.folderMu.Unlock()
+	a.Log.InfoContext(ctx, "fallback folder scan finished", "component", "fallback_folder", "photos_found", len(found), "duration_ms", time.Since(started).Milliseconds())
 	return nil
 }
 
@@ -273,8 +271,8 @@ func (a *App) serveFolderPhoto(w http.ResponseWriter, r *http.Request, rel strin
 
 // refreshFolder rescans the Fallback folder now ("Refresh now").
 func (a *App) refreshFolder(w http.ResponseWriter, r *http.Request) {
-	if err := a.scanFolder(context.WithoutCancel(r.Context()), a.Now()); err != nil {
-		a.serverError(w, r, err)
+	if err := a.Scheduler.runObserved(context.WithoutCancel(r.Context()), a.folderJob, a.Now(), true); err != nil {
+		http.Error(w, "something went wrong", http.StatusInternalServerError) // runObserved logged the cause
 		return
 	}
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
@@ -287,6 +285,7 @@ func (a *App) saveFallbackFolder(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	a.settingsChanged(r.Context(), "fallback_folder")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 

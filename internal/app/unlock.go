@@ -87,7 +87,12 @@ func (a *App) setUnlock(w http.ResponseWriter, id int64) {
 	a.unlockCookieOut(w, payload+"~"+a.unlockMAC(payload), 0)
 }
 
-func (a *App) clearUnlock(w http.ResponseWriter) { a.unlockCookieOut(w, "", -1) }
+func (a *App) clearUnlock(w http.ResponseWriter, r *http.Request, reason string) {
+	a.unlockCookieOut(w, "", -1)
+	if id := unlockedAdmin(r.Context()); id != 0 {
+		a.Log.InfoContext(r.Context(), "device locked", "component", "auth", "admin_id", id, "reason", reason)
+	}
+}
 
 func (a *App) unlockCookieOut(w http.ResponseWriter, value string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{

@@ -60,11 +60,14 @@ func claimable(schedule, days string, weekStart int, today, created time.Time) [
 
 // back is where a chore or Reward action returns to: Today or a Member page
 // when it came from there, else the chore board.
-func back(r *http.Request) string {
+func back(r *http.Request) string { return returnTo(r, "/chores") }
+
+// returnTo is the form's next when it is Today or a Member page, else fallback.
+func returnTo(r *http.Request, fallback string) string {
 	if next := r.PostFormValue("next"); next == "/today" || memberPagePath.MatchString(next) {
 		return next
 	}
-	return "/chores"
+	return fallback
 }
 
 // chores is every Chore with, for active ones, its claimable Rounds and who
@@ -76,7 +79,7 @@ func (a *App) chores(ctx context.Context) ([]web.Chore, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := a.DB.QueryContext(ctx, "SELECT id, name, schedule, days, kind = 'anyone', points, archived, created_at, coalesce(routine, ''), coalesce(routine_position, 0) FROM chores ORDER BY name, id")
+	rows, err := a.DB.QueryContext(ctx, "SELECT id, name, schedule, days, kind = 'anyone', points, archived, created_at, emoji, coalesce(routine, ''), coalesce(routine_position, 0) FROM chores ORDER BY name, id")
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +89,7 @@ func (a *App) chores(ctx context.Context) ([]web.Chore, error) {
 	for rows.Next() {
 		var c web.Chore
 		var at int64
-		if err := rows.Scan(&c.ID, &c.Name, &c.Schedule, &c.Days, &c.Anyone, &c.Points, &c.Archived, &at, &c.Routine, &c.RoutinePosition); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Schedule, &c.Days, &c.Anyone, &c.Points, &c.Archived, &at, &c.Emoji, &c.Routine, &c.RoutinePosition); err != nil {
 			return nil, err
 		}
 		created[c.ID] = at
@@ -227,6 +230,7 @@ func (a *App) getChores(w http.ResponseWriter, r *http.Request) {
 // choreForm reads and checks the Chore form, or returns a message for the person.
 func (a *App) choreForm(r *http.Request) (c web.Chore, assignees []int64, msg string) {
 	c.Name = strings.TrimSpace(r.PostFormValue("name"))
+	c.Emoji = strings.TrimSpace(r.PostFormValue("emoji"))
 	c.Schedule = r.PostFormValue("schedule")
 	c.Anyone = r.PostFormValue("kind") == "anyone"
 	var days []string
@@ -291,14 +295,14 @@ func (a *App) saveChore(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 	if r.PathValue("id") == "" {
-		err = tx.QueryRowContext(r.Context(), "INSERT INTO chores (name, schedule, days, kind, points, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
-			c.Name, c.Schedule, c.Days, kind, c.Points, a.Now().Unix()).Scan(&c.ID)
+		err = tx.QueryRowContext(r.Context(), "INSERT INTO chores (name, schedule, days, kind, points, created_at, emoji) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+			c.Name, c.Schedule, c.Days, kind, c.Points, a.Now().Unix(), c.Emoji).Scan(&c.ID)
 	} else {
 		c.ID, _ = strconv.ParseInt(r.PathValue("id"), 10, 64)
 		// A Chore that stops being a daily or chosen-weekdays Each chore leaves its Routine.
-		err = tx.QueryRowContext(r.Context(), `UPDATE chores SET name = ?, schedule = ?, days = ?, kind = ?, points = ?,
+		err = tx.QueryRowContext(r.Context(), `UPDATE chores SET name = ?, schedule = ?, days = ?, kind = ?, points = ?, emoji = ?,
 			routine = CASE WHEN ? THEN routine END, routine_position = CASE WHEN ? THEN routine_position END WHERE id = ? RETURNING id`,
-			c.Name, c.Schedule, c.Days, kind, c.Points, inRoutine(c.Schedule, c.Anyone), inRoutine(c.Schedule, c.Anyone), c.ID).Scan(&c.ID)
+			c.Name, c.Schedule, c.Days, kind, c.Points, c.Emoji, inRoutine(c.Schedule, c.Anyone), inRoutine(c.Schedule, c.Anyone), c.ID).Scan(&c.ID)
 		if err == nil {
 			_, err = tx.ExecContext(r.Context(), "DELETE FROM chore_assignees WHERE chore_id = ?", c.ID)
 		}
@@ -311,6 +315,10 @@ func (a *App) saveChore(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			_, err = tx.ExecContext(r.Context(), "INSERT OR IGNORE INTO chore_assignees (chore_id, member_id) VALUES (?, ?)", c.ID, m)
 		}
+	}
+	if err == nil && r.PathValue("id") != "" {
+		_, err = tx.ExecContext(r.Context(), `DELETE FROM routine_ticks WHERE chore_id = ?
+			AND NOT EXISTS (SELECT 1 FROM chore_assignees ca WHERE ca.chore_id = routine_ticks.chore_id AND ca.member_id = routine_ticks.member_id)`, c.ID)
 	}
 	if err == nil {
 		err = a.commit(tx, web.KindChore)
@@ -325,8 +333,8 @@ func (a *App) saveChore(w http.ResponseWriter, r *http.Request) {
 func (a *App) getChore(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	c := web.Chore{ID: id, Assignees: map[int64]bool{}}
-	err := a.DB.QueryRowContext(r.Context(), "SELECT name, schedule, days, kind = 'anyone', points, archived FROM chores WHERE id = ?", id).
-		Scan(&c.Name, &c.Schedule, &c.Days, &c.Anyone, &c.Points, &c.Archived)
+	err := a.DB.QueryRowContext(r.Context(), "SELECT name, schedule, days, kind = 'anyone', points, archived, emoji FROM chores WHERE id = ?", id).
+		Scan(&c.Name, &c.Schedule, &c.Days, &c.Anyone, &c.Points, &c.Archived, &c.Emoji)
 	if errors.Is(err, sql.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -380,7 +388,10 @@ func (a *App) choreExec(w http.ResponseWriter, r *http.Request, kinds []web.Kind
 func (a *App) completeChore(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	member, _ := strconv.ParseInt(r.PostFormValue("member_id"), 10, 64)
-	round := r.PostFormValue("round")
+	a.completeChoreRound(w, r, id, member, r.PostFormValue("round"), back(r), nil)
+}
+
+func (a *App) completeChoreRound(w http.ResponseWriter, r *http.Request, id, member int64, round, next string, credited func()) {
 	var schedule, days string
 	var at int64
 	err := a.DB.QueryRowContext(r.Context(), "SELECT schedule, days, created_at FROM chores WHERE id = ? AND NOT archived", id).Scan(&schedule, &days, &at)
@@ -406,12 +417,7 @@ func (a *App) completeChore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = a.inTx(r.Context(), func(tx *sql.Tx) error {
-		return execOne(r.Context(), tx, `INSERT INTO chore_completions (chore_id, member_id, round_start, completed_at, points_awarded)
-		SELECT c.id, m.id, ?3, ?4, coalesce((SELECT points_awarded FROM chore_completions x WHERE x.chore_id = c.id AND x.round_start = ?3 ORDER BY x.id LIMIT 1), c.points) FROM chores c
-			JOIN chore_assignees ca ON ca.chore_id = c.id JOIN members m ON m.id = ca.member_id
-		WHERE c.id = ?1 AND m.id = ?2 AND NOT m.archived AND NOT m.pet
-			AND NOT EXISTS (SELECT 1 FROM chore_completions x WHERE x.chore_id = c.id AND x.round_start = ?3 AND (c.kind = 'anyone' OR x.member_id = m.id))`,
-			id, member, round, a.Now().Unix())
+		return creditChoreRound(r.Context(), tx, id, member, round, a.Now().Unix())
 	}, web.KindChore, web.KindPoints)
 	if errors.Is(err, sql.ErrNoRows) {
 		var assigned bool
@@ -427,8 +433,20 @@ func (a *App) completeChore(w http.ResponseWriter, r *http.Request) {
 	} else if err != nil {
 		a.serverError(w, r, err)
 		return
+	} else if credited != nil {
+		credited()
 	}
-	http.Redirect(w, r, back(r), http.StatusSeeOther)
+	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+// creditChoreRound records a completion after the caller checks claimability.
+func creditChoreRound(ctx context.Context, tx *sql.Tx, id, member int64, round string, at int64) error {
+	return execOne(ctx, tx, `INSERT INTO chore_completions (chore_id, member_id, round_start, completed_at, points_awarded)
+		SELECT c.id, m.id, ?3, ?4, coalesce((SELECT points_awarded FROM chore_completions x WHERE x.chore_id = c.id AND x.round_start = ?3 ORDER BY x.id LIMIT 1), c.points) FROM chores c
+			JOIN chore_assignees ca ON ca.chore_id = c.id JOIN members m ON m.id = ca.member_id
+		WHERE c.id = ?1 AND NOT c.archived AND m.id = ?2 AND NOT m.archived AND NOT m.pet
+			AND NOT EXISTS (SELECT 1 FROM chore_completions x WHERE x.chore_id = c.id AND x.round_start = ?3 AND (c.kind = 'anyone' OR x.member_id = m.id))`,
+		id, member, round, at)
 }
 
 // undoCompletion is an Admin removing a completion, and so its points.
