@@ -73,23 +73,25 @@ func (p MemberPage) path() string { return "/members/" + id(p.Member.ID) }
 
 // MemberPageView is the Member page in Standard style: denser like Today, with
 // a one-line peek at tomorrow's first event. Nothing in GoCasa links to it.
+// On a short landscape screen (the short variant in input.css) its header and
+// weather compact, so Today and Chores start on screen.
 templ MemberPageView(p MemberPage) {
 	@page(p.Member.Name+" · Member page", false) {
-		<div id="live" data-member-page={ id(p.Member.ID) } { live(KindEvent, KindChore, KindTodo, KindPoints, KindMember, KindHousehold, KindIntegration)... } class="grid grid-cols-[minmax(0,1fr)] gap-4 p-5 min-[760px]:min-h-[calc(100vh-4rem)] min-[760px]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] min-[760px]:grid-rows-[auto_1fr]">
-			<header class="flex flex-wrap items-center gap-x-7 gap-y-4 min-[760px]:col-span-full">
-				<div class="flex items-center gap-3">
+		<div id="live" data-member-page={ id(p.Member.ID) } { live(KindEvent, KindChore, KindTodo, KindPoints, KindMember, KindHousehold, KindIntegration)... } class="grid grid-cols-[minmax(0,1fr)] gap-4 p-5 min-[760px]:min-h-[calc(100vh-4rem)] min-[760px]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] min-[760px]:grid-rows-[auto_1fr] short:gap-3 short:p-4">
+			<header class="flex flex-wrap items-center gap-x-7 gap-y-4 min-[760px]:col-span-full short:gap-x-3 short:gap-y-1">
+				<div class="flex items-center gap-3 short:gap-2.5">
 					@avatar(p.Member)
 					<div>
-						<h1 class="text-3xl">{ p.Member.Name }</h1>
-						<p class="text-xl text-muted">
+						<h1 class="text-3xl short:leading-tight short:text-2xl">{ p.Member.Name }</h1>
+						<p class="text-xl text-muted short:leading-tight short:text-base">
 							<span class="tabular-nums">@clock(p.Day)</span> · { p.Day.Now.Format("Monday 2 January") }
 						</p>
 					</div>
 				</div>
-				@weatherSummary(p.Day.Weather)
+				@weatherSummary(p.Day.Weather, true)
 				<button id="member-bedtime" type="button" hidden hx-preserve="true" class="ml-auto">Bedtime</button>
 			</header>
-			<main class="card gap-5">
+			<main class="card gap-5 short:gap-3">
 				@calendarDay(p.Day.Days[0], "Today")
 				<section id="member-tomorrow" class="flex flex-wrap gap-x-2.5 text-muted">
 					<strong>Tomorrow</strong>

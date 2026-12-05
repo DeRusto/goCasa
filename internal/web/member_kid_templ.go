@@ -150,7 +150,7 @@ func KidMemberPage(p MemberPage, carousel string, later []string, celebration st
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, " class=\"flex h-[calc(100dvh-4rem)] flex-col gap-3 p-4 font-bold min-[760px]:h-dvh\"><header class=\"grid flex-none grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-3\"><div class=\"flex min-w-0 items-center gap-3 [&_.avatar]:size-16 [&_.avatar]:text-2xl\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, " class=\"flex h-[calc(100dvh-4rem)] flex-col gap-3 p-4 font-bold min-[760px]:h-dvh short:gap-2 short:p-3\"><header class=\"grid flex-none grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-3 short:grid-cols-[minmax(0,1.25fr)_auto_minmax(0,1fr)] short:gap-2\"><div class=\"flex min-w-0 items-center gap-3 [&_.avatar]:size-16 [&_.avatar]:text-2xl short:gap-2.5 short:[&_.avatar]:size-12 short:[&_.avatar]:text-xl\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -158,20 +158,20 @@ func KidMemberPage(p MemberPage, carousel string, later []string, celebration st
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div class=\"min-w-0\"><h1 class=\"truncate text-3xl font-black\">Hi ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div class=\"min-w-0\"><h1 class=\"truncate text-3xl font-black short:leading-tight short:text-2xl\">Hi ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var4 string
 			templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(p.Member.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 98, Col: 65}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 98, Col: 100}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "!</h1><p class=\"flex flex-wrap items-center gap-x-2 text-lg text-muted\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "!</h1><p class=\"flex flex-wrap items-center gap-x-2 text-lg text-muted short:flex-nowrap short:text-base\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -189,11 +189,11 @@ func KidMemberPage(p MemberPage, carousel string, later []string, celebration st
 				return templ_7745c5c3_Err
 			}
 			if w := p.Day.Weather; w != nil && p.Weather != nil {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<button popovertarget=\"kid-weather\" aria-label=\"Weather\" class=\"inline-flex min-h-11 items-center gap-1.5 rounded-full border-0 bg-card px-3 py-1 text-lg font-bold text-ink shadow-sm\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<button popovertarget=\"kid-weather\" aria-label=\"Weather\" class=\"inline-flex min-h-11 items-center gap-1.5 rounded-full border-0 bg-card px-3 py-1 text-lg font-bold text-ink shadow-sm short:min-w-0 short:px-2 short:text-base\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = wxIcon(w.Conditions, w.Day, "size-7 flex-none").Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = wxIcon(w.Conditions, w.Day, "size-7 flex-none short:size-6").Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -210,14 +210,14 @@ func KidMemberPage(p MemberPage, carousel string, later []string, celebration st
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "</span> <span class=\"truncate\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "</span> <span class=\"short:min-w-0 truncate\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var7 string
 				templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(w.Conditions)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 105, Col: 46}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 105, Col: 60}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 				if templ_7745c5c3_Err != nil {
@@ -228,7 +228,7 @@ func KidMemberPage(p MemberPage, carousel string, later []string, celebration st
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</p></div></div><p class=\"text-6xl leading-none font-black tabular-nums\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</p></div></div><p class=\"text-6xl leading-none font-black tabular-nums short:text-5xl\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -236,7 +236,7 @@ func KidMemberPage(p MemberPage, carousel string, later []string, celebration st
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</p><button popovertarget=\"kid-rewards\" aria-label=\"Points and Rewards\" class=\"flex flex-col items-end gap-1 justify-self-end border-0 bg-transparent p-0 text-right\"><span class=\"flex items-center gap-1.5 rounded-full bg-card px-4 py-1 text-4xl font-black shadow-md\"><span class=\"text-[#facc15]\" aria-hidden=\"true\">★</span> <span class=\"tabular-nums\" data-balance=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</p><button popovertarget=\"kid-rewards\" aria-label=\"Points and Rewards\" class=\"flex flex-col items-end gap-1 justify-self-end border-0 bg-transparent p-0 text-right\"><span class=\"flex items-center gap-1.5 rounded-full bg-card px-4 py-1 text-4xl font-black shadow-md short:px-3 short:text-3xl\"><span class=\"text-[#facc15]\" aria-hidden=\"true\">★</span> <span class=\"tabular-nums\" data-balance=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -267,14 +267,14 @@ func KidMemberPage(p MemberPage, carousel string, later []string, celebration st
 				return templ_7745c5c3_Err
 			}
 			if goal := kidGoal(p); goal != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "<span id=\"kid-goal\" class=\"text-sm text-muted\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "<span id=\"kid-goal\" class=\"text-sm text-muted short:max-w-full short:truncate short:text-xs\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var10 string
 				templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(goal)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 118, Col: 59}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 118, Col: 105}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 				if templ_7745c5c3_Err != nil {
@@ -308,7 +308,7 @@ func KidMemberPage(p MemberPage, carousel string, later []string, celebration st
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "\" class=\"flex min-h-0 flex-1 gap-3\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "\" class=\"flex min-h-0 flex-1 gap-3 short:gap-2\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -414,14 +414,14 @@ func kidTile(g ChoreGroup, p MemberPage) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, " class=\"flex min-w-0 flex-col rounded-[28px] bg-card p-3 text-center shadow-md\" style=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, " class=\"flex min-w-0 flex-col rounded-[28px] bg-card p-3 text-center shadow-md short:overflow-hidden short:p-2\" style=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var14 string
 		templ_7745c5c3_Var14, templ_7745c5c3_Err = templruntime.SanitizeStyleAttributeValues(kidTileStyle(g, p.Member.Color))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 147, Col: 176}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 147, Col: 208}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 		if templ_7745c5c3_Err != nil {
@@ -440,11 +440,11 @@ func kidTile(g ChoreGroup, p MemberPage) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "\" class=\"flex min-h-0 flex-1 flex-col items-center justify-center gap-2 text-inherit no-underline hover:no-underline\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "\" class=\"flex min-h-0 flex-1 flex-col items-center justify-center gap-2 text-inherit no-underline hover:no-underline short:gap-1.5\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var16 = []any{"leading-none", templ.KV("text-7xl", g.Current), templ.KV("text-5xl", !g.Current)}
+		var templ_7745c5c3_Var16 = []any{"leading-none", templ.KV("text-7xl", g.Current), templ.KV("text-5xl", !g.Current), templ.KV("short:text-5xl", g.Current), templ.KV("short:text-3xl", !g.Current)}
 		templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_Buffer, templ_7745c5c3_Var16...)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
@@ -469,7 +469,7 @@ func kidTile(g ChoreGroup, p MemberPage) templ.Component {
 		var templ_7745c5c3_Var18 string
 		templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(RoutineEmoji(g.Routine))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 149, Col: 145}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 149, Col: 224}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
 		if templ_7745c5c3_Err != nil {
@@ -479,7 +479,7 @@ func kidTile(g ChoreGroup, p MemberPage) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		var templ_7745c5c3_Var19 = []any{"font-black", templ.KV("text-3xl", g.Current), templ.KV("text-xl", !g.Current)}
+		var templ_7745c5c3_Var19 = []any{"font-black", templ.KV("text-3xl", g.Current), templ.KV("text-xl", !g.Current), templ.KV("short:text-2xl", g.Current), templ.KV("short:text-lg", !g.Current)}
 		templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_Buffer, templ_7745c5c3_Var19...)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
@@ -504,25 +504,25 @@ func kidTile(g ChoreGroup, p MemberPage) templ.Component {
 		var templ_7745c5c3_Var21 string
 		templ_7745c5c3_Var21, templ_7745c5c3_Err = templ.JoinStringErrs(routineName(g.Routine))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 150, Col: 122}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 150, Col: 200}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var21))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "</span> <span class=\"flex flex-wrap justify-center gap-1.5\" aria-hidden=\"true\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "</span> <span class=\"flex flex-wrap justify-center gap-1.5 short:gap-1\" aria-hidden=\"true\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		for _, c := range g.Chores {
 			for _, rd := range c.Rounds {
 				if slices.ContainsFunc(rd.Taps, func(t ChoreTap) bool { return t.Ticked() }) {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "<span data-dot=\"done\" class=\"size-4 rounded-full bg-[#16a34a]\"></span>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "<span data-dot=\"done\" class=\"size-4 rounded-full bg-[#16a34a] short:size-3.5\"></span>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				} else {
-					var templ_7745c5c3_Var22 = []any{"size-4 rounded-full", templ.KV("bg-white/50", g.Current), templ.KV("bg-line", !g.Current)}
+					var templ_7745c5c3_Var22 = []any{"size-4 rounded-full short:size-3.5", templ.KV("bg-white/50", g.Current), templ.KV("bg-line", !g.Current)}
 					templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_Buffer, templ_7745c5c3_Var22...)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
@@ -547,14 +547,14 @@ func kidTile(g ChoreGroup, p MemberPage) templ.Component {
 				}
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "</span> <span class=\"text-lg opacity-85\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "</span> <span class=\"text-lg opacity-85 short:text-base\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var24 string
 		templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinStringErrs(kidProgress(g))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 162, Col: 52}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 162, Col: 68}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var24))
 		if templ_7745c5c3_Err != nil {
@@ -632,13 +632,13 @@ func kidStrip(p MemberPage) templ.Component {
 			templ_7745c5c3_Var28 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<section id=\"kid-strip\" class=\"flex flex-none flex-wrap items-center gap-2 text-lg\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "<section id=\"kid-strip\" class=\"flex flex-none flex-wrap items-center gap-2 text-lg short:flex-nowrap short:overflow-x-auto short:[scrollbar-width:none]\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		next, rest, ok := kidNextEvent(p.Day.Days[0])
 		if ok {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "<span data-next-event class=\"inline-flex min-h-12 items-center gap-2 rounded-2xl bg-card px-4 shadow-sm\"><span class=\"font-black tabular-nums\" style=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "<span data-next-event class=\"inline-flex min-h-12 items-center gap-2 rounded-2xl bg-card px-4 shadow-sm short:max-w-[60%] short:flex-none\"><span class=\"font-black tabular-nums\" style=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -664,14 +664,14 @@ func kidStrip(p MemberPage) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "</span> <span>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "</span> <span class=\"short:min-w-0 short:truncate\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var31 string
 			templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(next.Title)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 178, Col: 22}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 178, Col: 59}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var31))
 			if templ_7745c5c3_Err != nil {
@@ -688,14 +688,14 @@ func kidStrip(p MemberPage) templ.Component {
 			}
 		}
 		if len(rest) > 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "<button popovertarget=\"kid-events\" aria-label=\"The rest of today's events\" class=\"min-h-12 rounded-2xl border-0 bg-card px-4 text-lg font-black shadow-sm\">+")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 50, "<button popovertarget=\"kid-events\" aria-label=\"The rest of today's events\" class=\"min-h-12 rounded-2xl border-0 bg-card px-4 text-lg font-black shadow-sm short:flex-none\">+")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var32 string
 			templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(strconv.Itoa(len(rest)))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 184, Col: 184}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 184, Col: 200}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
 			if templ_7745c5c3_Err != nil {
@@ -737,7 +737,7 @@ func kidStrip(p MemberPage) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var35 = []any{"inline-flex min-h-12 items-center gap-2 rounded-2xl border-0 bg-card px-4 text-lg font-bold shadow-sm", templ.KV("text-late", t.Overdue)}
+			var templ_7745c5c3_Var35 = []any{"inline-flex min-h-12 items-center gap-2 rounded-2xl border-0 bg-card px-4 text-lg font-bold shadow-sm short:min-w-0 short:max-w-64 short:flex-none", templ.KV("text-late", t.Overdue)}
 			templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_Buffer, templ_7745c5c3_Var35...)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -781,25 +781,25 @@ func kidStrip(p MemberPage) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "\"><span aria-hidden=\"true\">⬜</span> ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "\"><span aria-hidden=\"true\">⬜</span> <span class=\"short:min-w-0 short:truncate\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var39 string
 			templ_7745c5c3_Var39, templ_7745c5c3_Err = templ.JoinStringErrs(t.Title)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 190, Col: 50}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/member_kid.templ`, Line: 190, Col: 93}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var39))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "</button></form>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 59, "</span></button></form>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "<button id=\"member-bedtime\" type=\"button\" hidden hx-preserve=\"true\" class=\"ml-auto min-h-12\">Bedtime</button></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 60, "<button id=\"member-bedtime\" type=\"button\" hidden hx-preserve=\"true\" class=\"ml-auto min-h-12 short:flex-none\">Bedtime</button></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
