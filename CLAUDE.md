@@ -23,3 +23,5 @@ Run GoCasa locally (a task worktree has no `.env`): `ADDR=127.0.0.1:PORT DATA_DI
 After changing Tailwind classes, run `go generate ./internal/web` to rebuild the committed `static/app.css`; it needs the Tailwind v4 standalone CLI on PATH as `tailwindcss` (see README).
 
 Make dev data quickly by POSTing the app's forms with `curl`, a cookie jar and the header `Sec-Fetch-Site: same-origin` (cross-origin protection rejects requests without it). On a fresh `DATA_DIR`, `/setup` creates and unlocks the first Admin. The household timezone defaults to UTC, so use UTC dates for Rounds and events.
+
+Seed dev data for the Member page: calendar events and to-do columns need sqlite3 inserts into `DATA_DIR/app.db` (events and todos; `event_members` links Members); weather works live from Open-Meteo.
