@@ -170,7 +170,8 @@ templ kidTile(g ChoreGroup, p MemberPage) {
 // kidStrip is the next event, "+N" for the rest of today's, then the Member's
 // to-dos as chips: tapping one ticks it.
 templ kidStrip(p MemberPage) {
-	<section id="kid-strip" class="flex flex-none flex-wrap items-center gap-2 text-lg short:flex-nowrap short:overflow-x-auto short:[scrollbar-width:none]">
+	<section id="kid-strip" class="flex flex-none flex-wrap items-center gap-2 text-lg short:flex-nowrap">
+		<div class="contents short:flex short:min-w-0 short:flex-1 short:items-center short:gap-2 short:overflow-x-auto short:[scrollbar-width:none]">
 		{{ next, rest, ok := kidNextEvent(p.Day.Days[0]) }}
 		if ok {
 			<span data-next-event class="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-card px-4 shadow-sm short:max-w-[60%] short:flex-none">
@@ -191,6 +192,7 @@ templ kidStrip(p MemberPage) {
 				</button>
 			</form>
 		}
+		</div>
 		<button id="member-bedtime" type="button" hidden hx-preserve="true" class="ml-auto min-h-12 short:flex-none">Bedtime</button>
 	</section>
 }
