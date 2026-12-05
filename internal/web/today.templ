@@ -27,7 +27,7 @@ templ Today(p TodayPage) {
 					<p class="text-7xl font-light tabular-nums">@clock(p)</p>
 					<h1 class="text-xl font-normal text-muted">{ p.Now.Format("Monday 2 January") }</h1>
 				</div>
-				@weatherSummary(p.Weather)
+				@weatherSummary(p.Weather, false)
 			</header>
 			<main class="card gap-5">
 				@calendarDay(p.Days[0], "Today")
@@ -70,34 +70,47 @@ templ Today(p TodayPage) {
 }
 
 // weatherSummary is the large weather of an at-a-glance page: now, today's
-// high and low, and the days ahead; nothing without cached weather.
-templ weatherSummary(w *WeatherHeader) {
+// high and low, and the days ahead; nothing without cached weather. Compact
+// suits a short landscape screen (the short variant in input.css): smaller,
+// its icon, temperature and conditions on the header's first line and the days
+// ahead on a line of their own under them, so the page's content starts higher.
+templ weatherSummary(w *WeatherHeader, compact bool) {
 	if w != nil {
-		<div class="flex flex-wrap items-center gap-6 min-[760px]:ml-auto">
-			@wxIcon(w.Conditions, w.Day, "size-16 flex-none")
-			<div>
-				<p class="text-5xl tabular-nums">{ deg(w.Current) + w.Unit }</p>
-				<p class="text-muted">
+		<div class={ compactClass(compact, "flex flex-wrap items-center gap-6 min-[760px]:ml-auto", "short:contents") }>
+			@wxIcon(w.Conditions, w.Day, compactClass(compact, "size-16 flex-none", "short:size-12 short:ml-auto"))
+			<div if compact { class="short:flex short:items-baseline short:gap-2" }>
+				<p class={ compactClass(compact, "text-5xl tabular-nums", "short:text-3xl short:leading-none") }>{ deg(w.Current) + w.Unit }</p>
+				<p class={ compactClass(compact, "text-muted", "short:text-sm") }>
 					{ w.Conditions }
 					if w.HasToday {
 						· H { deg(w.High) } L { deg(w.Low) }
 					}
 				</p>
 			</div>
-			<ol class="flex flex-wrap gap-5">
+			<ol class={ compactClass(compact, "flex flex-wrap gap-5", "short:ml-auto short:gap-x-4 short:gap-y-1") }>
 				for _, d := range w.Ahead {
-					<li class="flex flex-col items-center text-sm">
+					<li class={ compactClass(compact, "flex flex-col items-center text-sm", "short:flex-row short:gap-1 short:text-xs") }>
 						{ d.Day }
-						<span title={ d.Conditions }>
-							@wxIcon(d.Conditions, true, "my-1 size-7")
+						<span title={ d.Conditions } if compact { class="short:flex short:items-center" }>
+							@wxIcon(d.Conditions, true, compactClass(compact, "my-1 size-7", "short:my-0 short:size-5"))
 							<span class="sr-only">{ d.Conditions }</span>
 						</span>
-						<b class="text-lg tabular-nums">{ deg(d.High) } / { deg(d.Low) }</b>
+						<b class={ compactClass(compact, "text-lg tabular-nums", "short:text-xs") }>{ deg(d.High) } / { deg(d.Low) }</b>
 					</li>
 				}
 			</ol>
 		</div>
 	}
+}
+
+// compactClass is an element's classes where the weather can be compact:
+// large as they are, or with those a short landscape screen adds (the short
+// variant in input.css).
+func compactClass(compact bool, large, small string) string {
+	if !compact {
+		return large
+	}
+	return large + " " + small
 }
 
 // choreRow is a Chore on an at-a-glance page: its name, kind and points over

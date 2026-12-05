@@ -6,6 +6,16 @@
    wall-calendar reference. Each light-dark() pair follows the page's color-scheme,
    which html[data-theme] sets from this device's Theme. Member and calendar colours
    become pastels where drawn (see pastel in calendar.templ). */
+/* Short landscape screens, no taller than the Echo Show 5 (960×480, or 788×394 as its
+   Display app sees it): at-a-glance pages compact their header and strip with short:
+   classes, and screens taller than this keep the larger layout. Upright phones keep their own; a large
+   phone held sideways gets the compact layout too. */
+@custom-variant short {
+  @media (max-height: 30rem) and (min-width: 47.5rem) {
+    @slot;
+  }
+}
+
 @theme {
   --font-sans: system-ui, sans-serif;
   --color-bg: light-dark(#f7f6f3, #141413);

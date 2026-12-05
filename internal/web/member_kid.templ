@@ -90,39 +90,39 @@ func kidHours(w *WeatherNow) []WeatherHour {
 // its forecast. Nothing in GoCasa links to it.
 templ KidMemberPage(p MemberPage, carousel string, later []string, celebration string) {
 	@page(p.Member.Name+" · Member page", false) {
-		<div id="live" data-member-page={ id(p.Member.ID) } data-style="kid" { live(KindEvent, KindChore, KindTodo, KindPoints, KindMember, KindHousehold, KindIntegration)... } class="flex h-[calc(100dvh-4rem)] flex-col gap-3 p-4 font-bold min-[760px]:h-dvh">
-			<header class="grid flex-none grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-3">
-				<div class="flex min-w-0 items-center gap-3 [&_.avatar]:size-16 [&_.avatar]:text-2xl">
+		<div id="live" data-member-page={ id(p.Member.ID) } data-style="kid" { live(KindEvent, KindChore, KindTodo, KindPoints, KindMember, KindHousehold, KindIntegration)... } class="flex h-[calc(100dvh-4rem)] flex-col gap-3 p-4 font-bold min-[760px]:h-dvh short:gap-2 short:p-3">
+			<header class="grid flex-none grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-3 short:grid-cols-[minmax(0,1.25fr)_auto_minmax(0,1fr)] short:gap-2">
+				<div class="flex min-w-0 items-center gap-3 [&_.avatar]:size-16 [&_.avatar]:text-2xl short:gap-2.5 short:[&_.avatar]:size-12 short:[&_.avatar]:text-xl">
 					@avatar(p.Member)
 					<div class="min-w-0">
-						<h1 class="truncate text-3xl font-black">Hi { p.Member.Name }!</h1>
-						<p class="flex flex-wrap items-center gap-x-2 text-lg text-muted">
+						<h1 class="truncate text-3xl font-black short:leading-tight short:text-2xl">Hi { p.Member.Name }!</h1>
+						<p class="flex flex-wrap items-center gap-x-2 text-lg text-muted short:flex-nowrap short:text-base">
 							{ p.Day.Now.Format("Monday") }
 							if w := p.Day.Weather; w != nil && p.Weather != nil {
-								<button popovertarget="kid-weather" aria-label="Weather" class="inline-flex min-h-11 items-center gap-1.5 rounded-full border-0 bg-card px-3 py-1 text-lg font-bold text-ink shadow-sm">
-									@wxIcon(w.Conditions, w.Day, "size-7 flex-none")
+								<button popovertarget="kid-weather" aria-label="Weather" class="inline-flex min-h-11 items-center gap-1.5 rounded-full border-0 bg-card px-3 py-1 text-lg font-bold text-ink shadow-sm short:min-w-0 short:px-2 short:text-base">
+									@wxIcon(w.Conditions, w.Day, "size-7 flex-none short:size-6")
 									<span class="tabular-nums">{ deg(w.Current) }</span>
-									<span class="truncate">{ w.Conditions }</span>
+									<span class="short:min-w-0 truncate">{ w.Conditions }</span>
 								</button>
 							}
 						</p>
 					</div>
 				</div>
-				<p class="text-6xl leading-none font-black tabular-nums">@clock(p.Day)</p>
+				<p class="text-6xl leading-none font-black tabular-nums short:text-5xl">@clock(p.Day)</p>
 				<button popovertarget="kid-rewards" aria-label="Points and Rewards" class="flex flex-col items-end gap-1 justify-self-end border-0 bg-transparent p-0 text-right">
-					<span class="flex items-center gap-1.5 rounded-full bg-card px-4 py-1 text-4xl font-black shadow-md">
+					<span class="flex items-center gap-1.5 rounded-full bg-card px-4 py-1 text-4xl font-black shadow-md short:px-3 short:text-3xl">
 						<span class="text-[#facc15]" aria-hidden="true">★</span>
 						<span class="tabular-nums" data-balance={ id(p.Member.ID) }>{ strconv.Itoa(p.Balance) }</span>
 					</span>
 					if goal := kidGoal(p); goal != "" {
-						<span id="kid-goal" class="text-sm text-muted">{ goal }</span>
+						<span id="kid-goal" class="text-sm text-muted short:max-w-full short:truncate short:text-xs">{ goal }</span>
 					}
 				</button>
 			</header>
 			if index := slices.IndexFunc(p.Groups, func(g ChoreGroup) bool { return g.Routine == carousel }); index >= 0 {
 				@kidCarousel(p, p.Groups[index], later)
 			} else {
-				<section id="kid-tiles" data-routine-in={ strconv.Itoa(p.RoutineIn) } class="flex min-h-0 flex-1 gap-3">
+				<section id="kid-tiles" data-routine-in={ strconv.Itoa(p.RoutineIn) } class="flex min-h-0 flex-1 gap-3 short:gap-2">
 					for _, g := range p.Groups {
 						@kidTile(g, p)
 					}
@@ -144,22 +144,22 @@ templ KidMemberPage(p MemberPage, carousel string, later []string, celebration s
 // Round (green when ticked, provisional ticks too) and its progress, with the
 // Confirm Standard style offers while it has provisional ticks.
 templ kidTile(g ChoreGroup, p MemberPage) {
-	<div data-tile={ g.Routine } data-current?={ g.Current } class="flex min-w-0 flex-col rounded-[28px] bg-card p-3 text-center shadow-md" style={ kidTileStyle(g, p.Member.Color) }>
-		<a href={ carouselURL(p.path(), g.Routine, nil) } class="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 text-inherit no-underline hover:no-underline">
-			<span class={ "leading-none", templ.KV("text-7xl", g.Current), templ.KV("text-5xl", !g.Current) } aria-hidden="true">{ RoutineEmoji(g.Routine) }</span>
-			<span class={ "font-black", templ.KV("text-3xl", g.Current), templ.KV("text-xl", !g.Current) }>{ routineName(g.Routine) }</span>
-			<span class="flex flex-wrap justify-center gap-1.5" aria-hidden="true">
+	<div data-tile={ g.Routine } data-current?={ g.Current } class="flex min-w-0 flex-col rounded-[28px] bg-card p-3 text-center shadow-md short:overflow-hidden short:p-2" style={ kidTileStyle(g, p.Member.Color) }>
+		<a href={ carouselURL(p.path(), g.Routine, nil) } class="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 text-inherit no-underline hover:no-underline short:gap-1.5">
+			<span class={ "leading-none", templ.KV("text-7xl", g.Current), templ.KV("text-5xl", !g.Current), templ.KV("short:text-5xl", g.Current), templ.KV("short:text-3xl", !g.Current) } aria-hidden="true">{ RoutineEmoji(g.Routine) }</span>
+			<span class={ "font-black", templ.KV("text-3xl", g.Current), templ.KV("text-xl", !g.Current), templ.KV("short:text-2xl", g.Current), templ.KV("short:text-lg", !g.Current) }>{ routineName(g.Routine) }</span>
+			<span class="flex flex-wrap justify-center gap-1.5 short:gap-1" aria-hidden="true">
 				for _, c := range g.Chores {
 					for _, rd := range c.Rounds {
 						if slices.ContainsFunc(rd.Taps, func(t ChoreTap) bool { return t.Ticked() }) {
-							<span data-dot="done" class="size-4 rounded-full bg-[#16a34a]"></span>
+							<span data-dot="done" class="size-4 rounded-full bg-[#16a34a] short:size-3.5"></span>
 						} else {
-							<span data-dot="todo" class={ "size-4 rounded-full", templ.KV("bg-white/50", g.Current), templ.KV("bg-line", !g.Current) }></span>
+							<span data-dot="todo" class={ "size-4 rounded-full short:size-3.5", templ.KV("bg-white/50", g.Current), templ.KV("bg-line", !g.Current) }></span>
 						}
 					}
 				}
 			</span>
-			<span class="text-lg opacity-85">{ kidProgress(g) }</span>
+			<span class="text-lg opacity-85 short:text-base">{ kidProgress(g) }</span>
 		</a>
 		if g.Pending() {
 			<a href={ templ.SafeURL(p.path() + "/routines/" + g.Routine + "/confirm") } class={ kidChip, "self-center" }>Confirm</a>
@@ -170,28 +170,30 @@ templ kidTile(g ChoreGroup, p MemberPage) {
 // kidStrip is the next event, "+N" for the rest of today's, then the Member's
 // to-dos as chips: tapping one ticks it.
 templ kidStrip(p MemberPage) {
-	<section id="kid-strip" class="flex flex-none flex-wrap items-center gap-2 text-lg">
+	<section id="kid-strip" class="flex flex-none flex-wrap items-center gap-2 text-lg short:flex-nowrap">
+		<div class="contents short:flex short:min-w-0 short:flex-1 short:items-center short:gap-2 short:overflow-x-auto short:[scrollbar-width:none]">
 		{{ next, rest, ok := kidNextEvent(p.Day.Days[0]) }}
 		if ok {
-			<span data-next-event class="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-card px-4 shadow-sm">
+			<span data-next-event class="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-card px-4 shadow-sm short:max-w-[60%] short:flex-none">
 				<span class="font-black tabular-nums" style={ "color:" + p.Member.Color }>{ kidTime(next) }</span>
-				<span>{ next.Title }</span>
+				<span class="short:min-w-0 short:truncate">{ next.Title }</span>
 			</span>
 		} else if len(rest) > 0 {
 			<span class="inline-flex min-h-12 items-center rounded-2xl bg-card px-4 text-muted shadow-sm">No more events today</span>
 		}
 		if len(rest) > 0 {
-			<button popovertarget="kid-events" aria-label="The rest of today's events" class="min-h-12 rounded-2xl border-0 bg-card px-4 text-lg font-black shadow-sm">+{ strconv.Itoa(len(rest)) }</button>
+			<button popovertarget="kid-events" aria-label="The rest of today's events" class="min-h-12 rounded-2xl border-0 bg-card px-4 text-lg font-black shadow-sm short:flex-none">+{ strconv.Itoa(len(rest)) }</button>
 		}
 		for _, t := range p.Todos {
 			<form method="post" action={ templ.SafeURL("/todos/" + id(t.ID) + "/complete") } class="contents">
 				<input type="hidden" name="next" value={ p.path() }/>
-				<button data-todo={ id(t.ID) } aria-label={ "Done: " + t.Title } class={ "inline-flex min-h-12 items-center gap-2 rounded-2xl border-0 bg-card px-4 text-lg font-bold shadow-sm", templ.KV("text-late", t.Overdue) }>
-					<span aria-hidden="true">⬜</span> { t.Title }
+				<button data-todo={ id(t.ID) } aria-label={ "Done: " + t.Title } class={ "inline-flex min-h-12 items-center gap-2 rounded-2xl border-0 bg-card px-4 text-lg font-bold shadow-sm short:min-w-0 short:max-w-64 short:flex-none", templ.KV("text-late", t.Overdue) }>
+					<span aria-hidden="true">⬜</span> <span class="short:min-w-0 short:truncate">{ t.Title }</span>
 				</button>
 			</form>
 		}
-		<button id="member-bedtime" type="button" hidden hx-preserve="true" class="ml-auto min-h-12">Bedtime</button>
+		</div>
+		<button id="member-bedtime" type="button" hidden hx-preserve="true" class="ml-auto min-h-12 short:flex-none">Bedtime</button>
 	</section>
 }
 
