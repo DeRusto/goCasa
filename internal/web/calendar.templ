@@ -209,7 +209,11 @@ templ Calendar(p CalendarPage) {
 		<main class="h-[calc(100dvh-4rem)] max-[759px]:gap-2 max-[759px]:p-3 min-[760px]:h-dvh">
 			<div class="flex flex-none flex-wrap items-center gap-x-4 gap-y-2">
 				<h1 class="text-xl font-normal min-[760px]:text-3xl">{ calendarTitle(p) }</h1>
-				@weatherPill()
+				// The menu sits in the title line, not the controls row: that row scrolls sideways on a phone.
+				<div class="ml-auto flex items-center gap-2">
+					@weatherPill()
+					@menuButton("calendar-menu", "Calendar settings")
+				</div>
 			</div>
 			<div class="relative flex flex-none flex-wrap items-center gap-2 max-[759px]:-mx-3 max-[759px]:flex-nowrap max-[759px]:overflow-x-auto max-[759px]:px-3 max-[759px]:[scrollbar-width:none] max-[759px]:[&>*]:flex-none">
 				<nav class="flex gap-1">
@@ -243,11 +247,6 @@ templ Calendar(p CalendarPage) {
 						<button class="sr-only">Filter</button>
 					</fieldset>
 				</form>
-				<button popovertarget="calendar-menu" aria-label="Calendar settings" class="ml-auto grid size-11 place-items-center rounded-full p-0">
-					<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5" aria-hidden="true">
-						@templ.Raw(navPages[len(navPages)-1].Icon)
-					</svg>
-				</button>
 			</div>
 			// The header above stays put; this scrolls, and keeps its place across live refetches of #live.
 			<div class="relative -mx-5 -mb-5 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pb-5 max-[759px]:-mx-3 max-[759px]:-mb-3 max-[759px]:px-3 max-[759px]:pb-3" data-scroll>
@@ -301,16 +300,17 @@ templ Calendar(p CalendarPage) {
 					}
 				</div>
 			</div>
-			<div id="calendar-menu" popover class="inset-auto top-32 right-6 m-0 w-96 max-w-[calc(100vw-2rem)] flex-col gap-4 rounded-[14px] border border-line bg-card p-4 text-ink shadow-xl [&:popover-open]:flex">
-				<div class="flex flex-wrap gap-2">
-					<form method="post" action="/calendar/sync">
-						<input type="hidden" name="back" value={ p.ViewLinks[p.View] }/>
-						<button>Sync now</button>
-					</form>
-					@defaultViewButton(p.DefaultView)
-				</div>
+			<div id="calendar-menu" popover class="flyout flyout-menu">
+				<h2>Calendar settings</h2>
+				<form method="post" action="/calendar/sync">
+					<input type="hidden" name="back" value={ p.ViewLinks[p.View] }/>
+					<button>Sync now</button>
+				</form>
 				<section id="calendar-list" class="flex flex-col gap-2">
-					<h2>Calendars</h2>
+					<h3>GoCasa calendars</h3>
+					if len(p.Calendars) == 0 {
+						<p class="text-sm text-muted">None yet. Google calendars and feeds are managed in <a href="/settings#google">Settings</a>.</p>
+					}
 					<ul class="flex flex-col gap-1">
 						for _, c := range p.Calendars {
 							<li class="flex items-center gap-2">
@@ -329,6 +329,7 @@ templ Calendar(p CalendarPage) {
 					<label>Colour <input type="color" name="color" value="#a855f7" class="w-14 px-1"/></label>
 					<button>Add calendar</button>
 				</form>
+				@menuDevice(p.DefaultView)
 			</div>
 			<a href={ newEventURL(p.Date) } class="fixed right-6 bottom-20 z-30 grid size-16 place-items-center rounded-full bg-accent text-4xl font-light text-on-accent no-underline shadow-lg hover:no-underline min-[760px]:bottom-6">
 				<span aria-hidden="true">+</span>

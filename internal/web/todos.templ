@@ -81,13 +81,18 @@ templ TodosBoard(p TodosPage) {
 				</form>
 			</div>
 			<div id="todos-menu" popover class="flyout flyout-menu">
-				@defaultViewButton("/todos")
-				<form method="post" action="/todo-columns">
-					<label>Column name <input name="name" required maxlength="50"/></label>
-					<button class="btn-primary">Add column</button>
-				</form>
+				<h2>To-do settings</h2>
+				@addColumnForm()
+				@menuDevice("/todos")
 			</div>
 			<div id="live" { live(KindTodo, KindMember, KindHousehold)... } class="grid grid-cols-[repeat(auto-fill,minmax(min(20rem,100%),1fr))] items-start gap-4">
+				if len(p.Columns) == 0 {
+					<section class="card flex flex-col items-start gap-3">
+						<h2>No columns yet</h2>
+						<p class="text-muted">A column holds to-dos: one for each person, room or project.</p>
+						@addColumnForm()
+					</section>
+				}
 				for _, c := range p.Columns {
 					<section data-column={ strconv.FormatInt(c.ID, 10) } class="card flex flex-col gap-3">
 						<div class="flex items-center justify-between gap-2">
@@ -250,4 +255,11 @@ templ TodoEditPage(t Todo, columns []TodoColumn) {
 			</form>
 		</main>
 	}
+}
+
+templ addColumnForm() {
+	<form method="post" action="/todo-columns">
+		<label>Column name <input name="name" required maxlength="50"/></label>
+		<button class="btn-primary">Add column</button>
+	</form>
 }

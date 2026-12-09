@@ -84,3 +84,6 @@
    block saving out of sight). Tailwind can't build this :has(), and it's unlayered so it beats
    the span's display utility. */
 form:has(select[name=night_mode] option[value=off]:checked) .night-hours:not(:has(:invalid)) { display: none; }
+
+/* A Chore's weekday picks, hidden unless "On chosen weekdays" is its schedule. */
+form:has(select[name=schedule] option[value=weekdays]:not(:checked)) .chore-days { display: none; }

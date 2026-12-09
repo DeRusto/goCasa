@@ -359,6 +359,16 @@ func (a *App) getChore(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, http.StatusOK, web.ChorePage(c, ps))
 }
 
+// newChore is a blank Chore page that adds one.
+func (a *App) newChore(w http.ResponseWriter, r *http.Request) {
+	ps, err := a.people(r)
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	a.render(w, r, http.StatusOK, web.ChorePage(web.Chore{Schedule: "daily", Assignees: map[int64]bool{}}, ps))
+}
+
 // setChoreArchived archives a Chore (off the board and out of its Routine, its
 // completions kept) or restores it, in no Routine.
 func (a *App) setChoreArchived(archived bool) http.HandlerFunc {

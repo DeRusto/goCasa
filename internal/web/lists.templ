@@ -23,15 +23,20 @@ templ Lists(lists []ShoppingList, msg string) {
 				@menuButton("lists-menu", "List settings")
 			}
 			<div id="lists-menu" popover class="flyout flyout-menu">
-				@defaultViewButton("/lists")
-				<form method="post" action="/lists">
-					<input name="name" required maxlength="50" aria-label="New list name" placeholder="New list name"/>
-					<button class="btn-primary">New list</button>
-				</form>
+				<h2>List settings</h2>
+				@newListForm()
+				@menuDevice("/lists")
 			</div>
 			@formError(msg)
 			// A list's h2 comes right after its section's data-list, and its items' notes right after data-item: the tests read them so.
 			<div id="live" { live(KindList, KindIntegration)... } class="grid grid-cols-[repeat(auto-fill,minmax(min(22rem,100%),1fr))] items-start gap-4">
+				if len(lists) == 0 {
+					<section class="card flex flex-col items-start gap-3">
+						<h2>No lists yet</h2>
+						<p class="text-muted">Mealie's shopping lists show here too, unless they're hidden in <a href="/settings#mealie">Settings</a>.</p>
+						@newListForm()
+					</section>
+				}
 				for _, l := range lists {
 					<section class="card flex flex-col gap-3" data-list={ id(l.ID) }>
 						<h2>{ l.Name }</h2>
@@ -105,5 +110,12 @@ templ moveButton(list int64, it ShoppingItem, to int, arrow, label string) {
 	<form method="post" action={ templ.SafeURL("/lists/" + id(list) + "/items/" + id(it.ID) + "/move") } class="kbd-move">
 		<input type="hidden" name="position" value={ id(int64(to)) }/>
 		<button aria-label={ label + it.Note }>{ arrow }</button>
+	</form>
+}
+
+templ newListForm() {
+	<form method="post" action="/lists">
+		<label>List name <input name="name" required maxlength="50"/></label>
+		<button class="btn-primary">New list</button>
 	</form>
 }

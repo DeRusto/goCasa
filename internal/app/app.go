@@ -217,6 +217,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /chores", a.getChores)
 	mux.HandleFunc("POST /chores", a.requireUnlock(a.saveChore))
 	mux.HandleFunc("POST /chores/routines", a.requireUnlock(a.saveRoutines))
+	mux.HandleFunc("GET /chores/new", a.requireUnlock(a.newChore))
 	mux.HandleFunc("GET /chores/{id}", a.requireUnlock(a.getChore))
 	mux.HandleFunc("POST /chores/{id}", a.requireUnlock(a.saveChore))
 	mux.HandleFunc("POST /chores/{id}/archive", a.requireUnlock(a.setChoreArchived(true)))

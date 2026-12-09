@@ -139,13 +139,22 @@ templ pageHead(title string) {
 	</div>
 }
 
-// menuButton opens the popover with id target: a page's settings flyout, behind a gear.
+// menuButton opens the popover with id target: a page's settings flyout.
+// It's sliders, not the Settings tab's gear, so the two don't read as the same place.
 templ menuButton(target, label string) {
 	<button popovertarget={ target } aria-label={ label } class="icon-btn">
 		<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5" aria-hidden="true">
-			@templ.Raw(navPages[len(navPages)-1].Icon)
+			<path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"></path>
 		</svg>
 	</button>
+}
+
+// menuDevice ends a page menu with what's kept on this device only.
+templ menuDevice(view string) {
+	<div class="flex flex-col items-start gap-2 border-t border-line pt-3">
+		<h3 class="text-sm font-normal text-muted">This device</h3>
+		@defaultViewButton(view)
+	</div>
 }
 
 // memberChip sets a .member-chip's pastel to m's colour.
