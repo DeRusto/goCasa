@@ -1,6 +1,7 @@
 package web
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -108,7 +109,8 @@ templ choreFields(c Chore, people []Member) {
 			@option("monthly", "Monthly", c.Schedule)
 		</select>
 	</label>
-	<fieldset>
+	// Hidden unless "On chosen weekdays" is picked (see input.css); the server ignores them otherwise.
+	<fieldset class="chore-days">
 		<legend>Chosen weekdays</legend>
 		for _, d := range Weekdays {
 			<label class="pick"><input type="checkbox" name="days" value={ d } checked?={ strings.Contains(c.Days, d) }/> { d }</label>
@@ -169,6 +171,13 @@ templ ChoresBoard(chores []Chore, people []Member, p Points, unlocked bool) {
 			}
 			<div id="live" { live(KindChore, KindPoints, KindMember, KindHousehold)... } class="grid grid-cols-[minmax(0,1fr)] items-start gap-4 min-[1100px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
 				<div class="grid grid-cols-[repeat(auto-fill,minmax(min(20rem,100%),1fr))] items-start gap-4">
+					if !anyActiveChore(chores) {
+						<section class="card flex flex-col items-start gap-3">
+							<h2>No Chores yet</h2>
+							<p class="text-muted">A Chore comes back on a schedule, and doing it earns points to spend on Rewards.</p>
+							<a href="/chores/new" class="inline-flex min-h-11 items-center rounded-lg bg-accent px-4 font-medium text-on-accent no-underline hover:no-underline">Set up a Chore</a>
+						</section>
+					}
 					for _, c := range chores {
 						if !c.Archived {
 							<section data-chore={ id(c.ID) } class="card flex flex-col gap-2">
@@ -223,6 +232,9 @@ templ ChoresBoard(chores []Chore, people []Member, p Points, unlocked bool) {
 					}
 					<section id="rewards" class="card flex flex-col gap-3">
 						<h2>Rewards</h2>
+						if !anyActiveReward(p.Rewards) {
+							<p class="text-muted">No Rewards yet. Add one in Chore settings.</p>
+						}
 						for _, rw := range p.Rewards {
 							if !rw.Archived {
 								<div data-reward={ id(rw.ID) } class="flex flex-col gap-2 rounded-[10px] bg-soft p-2.5">
@@ -251,16 +263,10 @@ templ ChoresBoard(chores []Chore, people []Member, p Points, unlocked bool) {
 			</div>
 			// The board's tests read #live up to the first details element, so these stay below it.
 			<div id="chores-menu" popover class="flyout flyout-menu">
-				@defaultViewButton("/chores")
+				<h2>Chore settings</h2>
+				<a href="/chores/new" class="flex min-h-11 items-center font-semibold">Set up a Chore (Admin PIN needed)</a>
 				<details>
-					<summary class="flex min-h-11 cursor-pointer items-center font-semibold">Set up a Chore (Admin)</summary>
-					<form method="post" action="/chores" class="flex flex-col items-start gap-3 [&>fieldset]:w-full">
-						@choreFields(Chore{Schedule: "daily", Assignees: map[int64]bool{}}, people)
-						<button class="btn-primary">Add Chore</button>
-					</form>
-				</details>
-				<details>
-					<summary class="flex min-h-11 cursor-pointer items-center font-semibold">Add a Reward (Admin)</summary>
+					<summary class="flex min-h-11 cursor-pointer items-center font-semibold">Add a Reward (Admin PIN needed)</summary>
 					<form method="post" action="/rewards">
 						<label>Name <input name="name" required maxlength="100"/></label>
 						<label>Emoji (optional) <input type="text" name="emoji"/></label>
@@ -269,7 +275,7 @@ templ ChoresBoard(chores []Chore, people []Member, p Points, unlocked bool) {
 					</form>
 				</details>
 				<details>
-					<summary class="flex min-h-11 cursor-pointer items-center font-semibold">Adjust points (Admin)</summary>
+					<summary class="flex min-h-11 cursor-pointer items-center font-semibold">Adjust points (Admin PIN needed)</summary>
 					<form method="post" action="/adjustments">
 						<label>
 							Who
@@ -287,6 +293,9 @@ templ ChoresBoard(chores []Chore, people []Member, p Points, unlocked bool) {
 				<details>
 					<summary class="flex min-h-11 cursor-pointer items-center font-semibold">Archived</summary>
 					<div class="flex flex-col gap-2">
+						if !anyArchived(chores, p.Rewards) {
+							<p class="text-sm text-muted">Nothing archived.</p>
+						}
 						for _, c := range chores {
 							if c.Archived {
 								<form method="post" action={ templ.SafeURL("/chores/" + id(c.ID) + "/restore") } class="flex items-center justify-between gap-2">
@@ -303,6 +312,7 @@ templ ChoresBoard(chores []Chore, people []Member, p Points, unlocked bool) {
 						}
 					</div>
 				</details>
+				@menuDevice("/chores")
 			</div>
 			@routineBuilder(chores, unlocked)
 		</main>
@@ -310,21 +320,42 @@ templ ChoresBoard(chores []Chore, people []Member, p Points, unlocked bool) {
 	}
 }
 
-// ChorePage edits a Chore; changes only affect future Rounds.
+// ChorePage edits a Chore, or with no ID sets one up; changes only affect future Rounds.
 templ ChorePage(c Chore, people []Member) {
 	@layout("Chore") {
 		<main>
 			<p><a href="/chores">‹ Chores</a></p>
-			<form method="post" action={ templ.SafeURL("/chores/" + id(c.ID)) } class="form-card">
-				<h1>{ c.Name }</h1>
-				@choreFields(c, people)
-				<button class="btn-primary">Save</button>
-			</form>
-			if !c.Archived {
+			if c.ID == 0 {
+				<form method="post" action="/chores" class="form-card">
+					<h1>Set up a Chore</h1>
+					@choreFields(c, people)
+					<button class="btn-primary">Add Chore</button>
+				</form>
+			} else {
+				<form method="post" action={ templ.SafeURL("/chores/" + id(c.ID)) } class="form-card">
+					<h1>{ c.Name }</h1>
+					@choreFields(c, people)
+					<button class="btn-primary">Save</button>
+				</form>
+			}
+			if c.ID != 0 && !c.Archived {
 				<form method="post" action={ templ.SafeURL("/chores/" + id(c.ID) + "/archive") }>
 					<button>Archive { c.Name }</button>
 				</form>
 			}
 		</main>
 	}
+}
+
+func anyActiveChore(chores []Chore) bool {
+	return slices.ContainsFunc(chores, func(c Chore) bool { return !c.Archived })
+}
+
+func anyActiveReward(rewards []Reward) bool {
+	return slices.ContainsFunc(rewards, func(r Reward) bool { return !r.Archived })
+}
+
+func anyArchived(chores []Chore, rewards []Reward) bool {
+	return slices.ContainsFunc(chores, func(c Chore) bool { return c.Archived }) ||
+		slices.ContainsFunc(rewards, func(r Reward) bool { return r.Archived })
 }

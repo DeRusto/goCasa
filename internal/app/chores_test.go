@@ -367,3 +367,16 @@ func TestChoreEmojiCanBeSetChangedAndCleared(t *testing.T) {
 		}
 	}
 }
+
+func TestTheNewChorePageAddsAChoreAndNeedsAnAdmin(t *testing.T) {
+	t.Parallel()
+	h := choreHousehold(t)
+
+	if _, page := h.Device().Get(t, "/chores/new"); !strings.Contains(page, lockPage) {
+		t.Fatal("a locked device opened the new Chore page")
+	}
+	code, page := h.Get(t, "/chores/new")
+	if code != http.StatusOK || !strings.Contains(page, `action="/chores"`) || !strings.Contains(page, "Add Chore") || strings.Contains(page, "/archive") {
+		t.Fatalf("GET /chores/new = %d, want a blank Add Chore form posting to /chores", code)
+	}
+}
