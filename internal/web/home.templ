@@ -167,7 +167,7 @@ func onOff(b bool) string {
 }
 
 templ householdSection(h Household) {
-	<section class="card flex flex-col gap-3">
+	<section id="household" class="card flex flex-col gap-3">
 		<h2>Household</h2>
 		<form method="post" action="/settings/household" class="flex flex-col items-start gap-3">
 			<label>
@@ -190,9 +190,8 @@ templ householdSection(h Household) {
 				</select>
 			</label>
 			<label>
-				Wall display screensaver after
+				Wall display screensaver after (seconds idle)
 				<input type="number" name="screensaver_idle_seconds" value={ strconv.Itoa(h.IdleSeconds) } min="10" max="86400" required/>
-				seconds idle
 			</label>
 			<label>
 				Seconds per photo
@@ -230,23 +229,26 @@ templ householdSection(h Household) {
 						@option("dim_clock", "Dim clock", h.NightMode)
 					</select>
 				</label>
-				<label>
-					from hour
-					<input type="number" name="night_start" value={ strconv.Itoa(h.NightStart) } min="0" max="23" required/>
-				</label>
-				<label>
-					to hour
-					<input type="number" name="night_end" value={ strconv.Itoa(h.NightEnd) } min="0" max="23" required/>
-				</label>
+				// The hours only matter once Night mode is on: .night-hours hides them while Off is chosen.
+				<span class="night-hours inline-flex flex-wrap items-center gap-2">
+					<label>
+						from
+						<input type="number" name="night_start" value={ strconv.Itoa(h.NightStart) } min="0" max="23" required aria-label="from hour" class="w-20"/>:00
+					</label>
+					<label>
+						to
+						<input type="number" name="night_end" value={ strconv.Itoa(h.NightEnd) } min="0" max="23" required aria-label="to hour" class="w-20"/>:00
+					</label>
+				</span>
 			</div>
 			<div class="flex flex-wrap items-center gap-3">
 				<label>
 					Morning Routine until
-					<input type="time" name="morning_end" value={ slotTime(h.MorningEnd) } required/>
+					@slotInput("morning_end", h.MorningEnd, h.Clock24)
 				</label>
 				<label>
 					Afternoon until
-					<input type="time" name="afternoon_end" value={ slotTime(h.AfternoonEnd) } required/>
+					@slotInput("afternoon_end", h.AfternoonEnd, h.Clock24)
 				</label>
 				<span class="text-sm text-muted">then Evening. Only picks the current Routine; Chores still run all day.</span>
 			</div>
@@ -259,8 +261,23 @@ templ householdSection(h Household) {
 	</section>
 }
 
+// deviceCheckbox keeps its box beside a long, wrapping label.
+templ deviceCheckbox(name string, checked bool, text string) {
+	<label class="flex-nowrap items-start"><input type="checkbox" name={ name } checked?={ checked } class="mt-0.5 flex-none"/> <span>{ text }</span></label>
+}
+
+// slotInput is a Routine slot's end time: a native time input shows AM/PM in some
+// locales, so with the 24-hour clock it's a text field that takes HH:MM instead.
+templ slotInput(name string, minutes int, clock24 bool) {
+	if clock24 {
+		<input type="text" name={ name } value={ slotTime(minutes) } required pattern="([01][0-9]|2[0-3]):[0-5][0-9]" inputmode="numeric" placeholder="HH:MM" title="24-hour time, such as 17:30" class="w-24"/>
+	} else {
+		<input type="time" name={ name } value={ slotTime(minutes) } required/>
+	}
+}
+
 templ thisDevice() {
-	<section class="card flex flex-col gap-3">
+	<section id="device" class="card flex flex-col gap-3">
 		<h2>This device</h2>
 		<p class="text-muted">Kept in this browser only.</p>
 		<p>
@@ -289,8 +306,8 @@ templ thisDevice() {
 			<button>Save theme</button>
 		</form>
 		<form method="post" action="/device/wall-display">
-			<label><input type="checkbox" name="wall_display" checked?={ device(ctx).WallDisplay }/> Wall display (goes to the screensaver when idle; Admin PIN needed)</label>
-			<button>Save</button>
+			@deviceCheckbox("wall_display", device(ctx).WallDisplay, "Wall display (goes to the screensaver when idle; Admin PIN needed)")
+			<button>Save wall display</button>
 		</form>
 		<p>
 			Screen wake lock:
@@ -303,8 +320,8 @@ templ thisDevice() {
 			</span>
 		</p>
 		<form method="post" action="/device/motion-wake">
-			<label><input type="checkbox" name="motion_wake" checked?={ device(ctx).MotionWake }/> Camera motion-wake (a Wall display's screensaver or Dim clock wakes when someone walks up; frames never leave this device; Admin PIN needed)</label>
-			<button>Save</button>
+			@deviceCheckbox("motion_wake", device(ctx).MotionWake, "Camera motion-wake (a Wall display's screensaver or Dim clock wakes when someone walks up; frames never leave this device; Admin PIN needed)")
+			<button>Save motion-wake</button>
 		</form>
 		<p>
 			Camera:

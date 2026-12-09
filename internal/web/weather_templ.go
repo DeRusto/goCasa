@@ -175,7 +175,7 @@ func WeatherSection(w Weather) templ.Component {
 			templ_7745c5c3_Var6 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<section class=\"card flex flex-col gap-3\"><h2>Weather</h2><p class=\"text-muted\">Weather from Open-Meteo. Search for your town or city, then pick it from the list.</p>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<section id=\"weather\" class=\"card flex flex-col gap-3\"><h2>Weather</h2><p class=\"text-muted\">Weather from Open-Meteo. Search for your town or city, then pick it from the list.</p>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
