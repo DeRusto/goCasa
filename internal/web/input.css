@@ -28,6 +28,8 @@
   --color-accent-soft: light-dark(#d5eef0, #23474a);
   --color-on-accent: light-dark(#ffffff, #141413);
   --color-now: #e5533d;
+  /* Destructive text: --color-now is too dark to read as text on dark cards (WCAG AA 4.5:1). */
+  --color-danger: light-dark(#c0392b, #f27a66);
   --color-late: #e8a33d;
 }
 
@@ -62,7 +64,7 @@
   /* A form on its own page: a card of fields, as wide as a phone or a third of the wall. */
   .form-card { @apply rounded-[14px] border border-line bg-card p-4 flex w-full max-w-3xl flex-col items-start gap-4 [&>fieldset]:w-full; }
   .btn-primary { @apply border-transparent bg-accent text-on-accent hover:bg-accent hover:opacity-90; }
-  .btn-danger { @apply text-now; }
+  .btn-danger { @apply text-danger; }
   .icon-btn { @apply grid size-11 flex-none place-items-center rounded-full p-0; }
   /* A tick box as a pill: weekdays, albums, Locks. */
   .pick { @apply flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-line px-3 has-[:checked]:border-transparent has-[:checked]:bg-accent-soft; }
@@ -77,3 +79,7 @@
   /* Today greys an event once it's over; ticker adds .past in the browser too. */
   .past { @apply opacity-50; }
 }
+
+/* Household's Night mode hours, hidden while Night mode is Off. Tailwind can't build this :has(),
+   and it's unlayered so it beats the span's display utility. */
+form:has(select[name=night_mode] option[value=off]:checked) .night-hours { display: none; }

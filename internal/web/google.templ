@@ -1,0 +1,121 @@
+package web
+
+import (
+	"strconv"
+	"strings"
+)
+
+// Google is the Google accounts section of Settings.
+type Google struct {
+	Configured  bool   // GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set
+	RedirectURI string // to enter in the Cloud project
+	Accounts    []GoogleAccount
+}
+
+type GoogleAccount struct {
+	ID          int64
+	Email       string
+	Reconnect   bool   // Reconnect needed
+	LastSuccess string // when it last synced, or "never"
+	Failures    int    // syncs failed in a row
+	LastError   string
+	Calendars   []GoogleCalendar
+}
+
+type GoogleCalendar struct {
+	ID          int64
+	Name, Color string
+	Enabled     bool
+	ReadOnly    bool
+	Members     map[int64]bool // default Members
+}
+
+templ GoogleSection(g Google, members []Member) {
+	<section id="google" class="card flex flex-col gap-3">
+		<h2>Google accounts</h2>
+		if !g.Configured {
+			<p class="text-muted">To connect Google calendars, create your own Google Cloud OAuth client and set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (see the README). Its redirect URI is <code class="break-all">{ g.RedirectURI }</code>.</p>
+		} else {
+			<p class="text-muted">Pick which calendars to show and whose events they are. Its redirect URI is <code class="break-all">{ g.RedirectURI }</code>.</p>
+		}
+		for _, acct := range g.Accounts {
+			<section class="flex flex-col gap-3 rounded-[10px] bg-soft p-3">
+				<h3 class="break-all">{ acct.Email }</h3>
+				if acct.Reconnect {
+					<p role="alert">Reconnect needed: Google withdrew GoCasa's access, so it has stopped syncing. Its events show as last synced.</p>
+				}
+				@syncStatus(acct.LastSuccess, acct.Failures, acct.LastError)
+				// Each calendar is a one-line summary until opened, so many calendars stay short.
+				for _, c := range acct.Calendars {
+					<details class="rounded-[14px] border border-line bg-card">
+						<summary class="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-2 px-3 py-2">
+							<span class="font-semibold">
+								<span aria-hidden="true" style={ calendarDot(c.Color) }></span>
+								{ c.Name }
+								if c.ReadOnly {
+									(read-only)
+								}
+							</span>
+							<span class="text-sm text-muted">{ calendarSummary(c, members) }</span>
+						</summary>
+						<form method="post" action={ templ.SafeURL("/settings/google-calendars/" + strconv.FormatInt(c.ID, 10)) } class="flex">
+							<fieldset class="flex-1 border-0 pt-0">
+								<legend class="sr-only">{ c.Name }</legend>
+								<label class="pick"><input type="checkbox" name="enabled" checked?={ c.Enabled }/> Show</label>
+								for _, m := range members {
+									if !m.Archived {
+										<label class="member-chip" style={ memberChip(m) }>
+											<input type="checkbox" name="member" value={ strconv.FormatInt(m.ID, 10) } checked?={ c.Members[m.ID] } class="sr-only"/>
+											@avatar(m)
+											{ m.Name }
+										</label>
+									}
+								}
+								<button class="ml-auto">Save { c.Name }</button>
+							</fieldset>
+						</form>
+					</details>
+				}
+				@integrationActions() {
+					if g.Configured {
+						<form method="post" action="/integrations/google/connect">
+							<input type="hidden" name="account" value={ strconv.FormatInt(acct.ID, 10) }/>
+							<button>Reconnect { acct.Email }</button>
+						</form>
+					}
+					<details class="min-w-40 flex-1">
+						<summary class="flex min-h-11 cursor-pointer items-center text-danger">Disconnect…</summary>
+						<form method="post" action={ templ.SafeURL("/settings/google/" + strconv.FormatInt(acct.ID, 10) + "/delete") }>
+							<label>
+								<input type="checkbox" name="confirm" required/>
+								Disconnecting deletes its calendars and events here, with their default Members and every Member change made to its events.
+							</label>
+							<button class="btn-danger">Disconnect { acct.Email }</button>
+						</form>
+					</details>
+				}
+			</section>
+		}
+		if g.Configured {
+			<form method="post" action="/integrations/google/connect"><button class="btn-primary">Connect a Google account</button></form>
+		}
+	</section>
+}
+
+// calendarSummary is a Google calendar's closed line: shown or hidden, and its default Members.
+func calendarSummary(c GoogleCalendar, members []Member) string {
+	var names []string
+	for _, m := range members {
+		if !m.Archived && c.Members[m.ID] {
+			names = append(names, m.Name)
+		}
+	}
+	state, who := "Hidden", "no Members"
+	if c.Enabled {
+		state = "Shown"
+	}
+	if len(names) > 0 {
+		who = strings.Join(names, ", ")
+	}
+	return state + " · " + who
+}

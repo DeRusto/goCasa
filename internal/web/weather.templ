@@ -63,7 +63,7 @@ templ weatherPill() {
 }
 
 templ WeatherSection(w Weather) {
-	<section class="card flex flex-col gap-3">
+	<section id="weather" class="card flex flex-col gap-3">
 		<h2>Weather</h2>
 		<p class="text-muted">Weather from Open-Meteo. Search for your town or city, then pick it from the list.</p>
 		@syncStatus(w.LastSuccess, w.Failures, w.LastError)
