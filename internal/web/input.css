@@ -80,6 +80,7 @@
   .past { @apply opacity-50; }
 }
 
-/* Household's Night mode hours, hidden while Night mode is Off. Tailwind can't build this :has(),
-   and it's unlayered so it beats the span's display utility. */
-form:has(select[name=night_mode] option[value=off]:checked) .night-hours { display: none; }
+/* Household's Night mode hours, hidden while Night mode is Off unless one is invalid (it would
+   block saving out of sight). Tailwind can't build this :has(), and it's unlayered so it beats
+   the span's display utility. */
+form:has(select[name=night_mode] option[value=off]:checked) .night-hours:not(:has(:invalid)) { display: none; }
